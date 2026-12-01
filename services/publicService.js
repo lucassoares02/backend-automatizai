@@ -4,6 +4,7 @@ const productOptionsService = require("./productOptionsService");
 const purchaseGoalsService = require("./purchaseGoalsService");
 const stripeService = require("./stripeService");
 const pagarmeService = require("./pagarmeService");
+const pagarmeAcceptedMethodsService = require("./pagarmeAcceptedMethodsService");
 const ordersService = require("./ordersService");
 const orderWebhookService = require("./orderWebhookService");
 const orderAutoAcceptService = require("./orderAutoAcceptService");
@@ -431,6 +432,9 @@ const getCompanyPublicMenu = async (companyRef, customer = {}) => {
   }
 
   const subscriptions = await _listPublicSubscriptions(companyId, { pagarmeEnabled, hasImages });
+  const pagarmeAcceptedMethods = pagarmeEnabled
+    ? await pagarmeAcceptedMethodsService.getAcceptedMethods(companyId)
+    : { pix: false, card: false };
 
   const categoriesMap = new Map();
   const uncategorized = [];
@@ -557,6 +561,9 @@ const getCompanyPublicMenu = async (companyRef, customer = {}) => {
     // tokenizar o cartão (pagarme.js) sem expor a secret key.
     pagarme: {
       enabled: pagarmeEnabled,
+      // Formas online aceitas pela loja (controle interno do Arbian): o
+      // checkout só mostra/aceita as ativas.
+      accepted_methods: pagarmeAcceptedMethods,
       public_key: pagarmeEnabled ? (process.env.PAGARME_PUBLIC_KEY || null) : null,
       saved_cards_enabled: pagarmeEnabled && pagarmeService.savedCardsAvailable(),
       three_ds_enabled: pagarmeEnabled && pagarmeService.threeDsAvailable(),
@@ -1322,9 +1329,13 @@ const createPublicOrder = async (data) => {
     const initialStatus = payment_provider ? 10 : 1;
     // Sub-método online escolhido pelo cliente ('pix' | 'card'). Só faz sentido
     // quando há provedor online; caso contrário fica NULL.
-    const onlineMethod = payment_provider && ["pix", "card"].includes(data.online_payment_method)
-      ? data.online_payment_method
-      : null;
+    // Pagar.me: respeita as formas online aceitas pela loja (Pix e/ou cartão);
+    // método desativado é recusado e, com um só aceito, ele já fica gravado.
+    const onlineMethod = payment_provider === "pagarme"
+      ? await pagarmeAcceptedMethodsService.resolveOnlineMethod(company_id, data.online_payment_method, client)
+      : payment_provider && ["pix", "card"].includes(data.online_payment_method)
+        ? data.online_payment_method
+        : null;
     const hasDeliverySnapshot = await columnExists("orders", "delivery_address_snapshot");
     const hasDeliveryFeeAgreement = await columnExists(
       "orders",
@@ -1560,6 +1571,10 @@ const changePendingOnlinePaymentMethod = async ({
         new Error("A forma de pagamento será liberada depois que o frete for definido."),
         { status: 409 },
       );
+    }
+    // Troca para cartão/PIX só para formas online que a loja aceita.
+    if (!wantsOffline) {
+      await pagarmeAcceptedMethodsService.assertMethodAccepted(order.company_id, method, db);
     }
 
     const activeAttempt = await db.query(

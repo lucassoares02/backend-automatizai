@@ -18,8 +18,7 @@ const CLOSED_STATUSES = ["done", "no_show"];
 const PAST_OPEN_DAYS = 3; // atendimentos em aberto de dias anteriores continuam na lista
 const AHEAD_DAYS = 30;
 const HISTORY_DAYS = 30;
-const MAX_PHOTOS = 20;
-const ALLOWED_MIME = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+const MAX_PHOTOS = appointmentsService.MAX_PHOTOS;
 
 const _error = (status, message, code) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
 
@@ -248,71 +247,31 @@ const markNoShow = async (token, appointmentId) => {
 const reopenAppointment = async (token, appointmentId) => {
   const { appointment } = await _requireOwn(token, appointmentId);
   if (!appointment) return null;
-  if (appointment.status === "in_progress") return { id: appointment.id, status: "in_progress", already: true };
-  if (appointment.status !== "done") {
-    throw _error(409, "Somente atendimentos concluídos podem ser reabertos.", "invalid_status");
-  }
-  try {
-    await pool.query(
-      `UPDATE appointments SET status = 'in_progress', updated_at = NOW()
-       WHERE id = $1 AND status = 'done'`,
-      [appointment.id],
-    );
-  } catch (e) {
-    if (e?.code === "23P01") {
-      throw _error(409, "O horário deste atendimento já foi ocupado por outro agendamento.", "slot_taken");
-    }
-    throw e;
-  }
-  await ordersService.updateStatus(appointment.order_id, 3, "Atendimento reaberto pelo profissional");
-  return { id: appointment.id, status: "in_progress", already: false };
+  return appointmentsService._sharedProfessionalActions.reopenAppointmentRecord(appointment, "profissional");
 };
 
 /** Foto opcional do atendimento (enviada ao MinIO pelo controller). */
 const addPhoto = async (token, appointmentId, { buffer, mimetype, originalname }, upload) => {
   const { professional, appointment } = await _requireOwn(token, appointmentId);
   if (!appointment) return null;
-  if (!(await _photosAvailable())) {
-    throw _error(503, "Fotos ainda não habilitadas: a migração do banco está pendente.", "photos_unavailable");
-  }
-  if (!["pending", "confirmed", "in_progress", "done"].includes(appointment.status)) {
-    throw _error(409, "Não é possível adicionar fotos a este atendimento.", "invalid_status");
-  }
-  const mime = String(mimetype || "").toLowerCase();
-  if (!ALLOWED_MIME.includes(mime)) throw _error(400, "Formato não suportado. Use JPG, PNG ou WEBP.", "invalid_file");
-  const count = await pool.query("SELECT COUNT(*)::int AS n FROM appointment_photos WHERE appointment_id = $1", [
-    appointment.id,
-  ]);
-  if (Number(count.rows[0]?.n || 0) >= MAX_PHOTOS) {
-    throw _error(409, `Limite de ${MAX_PHOTOS} fotos por atendimento.`, "photo_limit");
-  }
-
-  const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
-  const filename = `appointments/${professional.company_id}/${appointment.id}/${Date.now()}_${Math.random()
-    .toString(36)
-    .slice(2)}.${ext}`;
-  const { url } = await upload(buffer, filename, mime, originalname);
-  const inserted = await pool.query(
-    `INSERT INTO appointment_photos (appointment_id, company_id, professional_id, url)
-     VALUES ($1, $2, $3, $4)
-     RETURNING id, url, created_at`,
-    [appointment.id, professional.company_id, professional.id, url],
+  return appointmentsService._sharedProfessionalActions.addPhotoForProfessional(
+    appointment,
+    professional.company_id,
+    professional.id,
+    { buffer, mimetype, originalname },
+    upload,
   );
-  return inserted.rows[0];
 };
 
 /** Remove uma foto do próprio atendimento. */
 const removePhoto = async (token, appointmentId, photoId) => {
-  const { appointment } = await _requireOwn(token, appointmentId);
+  const { professional, appointment } = await _requireOwn(token, appointmentId);
   if (!appointment) return null;
-  if (!(await _photosAvailable())) return null;
-  const id = Number(photoId);
-  if (!Number.isInteger(id) || id <= 0) throw _error(400, "Foto inválida.", "invalid_photo");
-  const res = await pool.query("DELETE FROM appointment_photos WHERE id = $1 AND appointment_id = $2 RETURNING id", [
-    id,
+  return appointmentsService._sharedProfessionalActions.removePhotoForProfessional(
     appointment.id,
-  ]);
-  return res.rows[0] ? { id, removed: true } : null;
+    professional.company_id,
+    photoId,
+  );
 };
 
 /** Fotos de um agendamento (para o detalhe na Agenda do painel). */

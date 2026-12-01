@@ -17,6 +17,7 @@ const { subscriptionFilter } = require("../helpers/subscriptionFilter");
 const { generateUniqueOrderTag } = require("../helpers/orderTag");
 const { normalizePhone } = require("../helpers/phone");
 const slots = require("../helpers/bookingSlots");
+const ordersService = require("./ordersService");
 
 const {
   error: _error,
@@ -39,6 +40,8 @@ const {
 
 const MAX_AGENDA_DAYS = 31;
 const NO_SHOW_REASON = "Cliente não compareceu";
+const MAX_PHOTOS = 20;
+const ALLOWED_PHOTO_MIME = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 
 const _company = async (companyId, db = pool) => {
   const company = await bookingService.loadCompanySettings(companyId, db);
@@ -50,6 +53,115 @@ const _positiveInt = (value) => {
   const n = Number(value);
   return Number.isInteger(n) && n > 0 ? n : null;
 };
+
+const _appointmentActionError = (status, message, code) =>
+  Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
+
+/** Regra compartilhada entre a loja autenticada e o link do profissional. */
+const reopenAppointmentRecord = async (appointment, actor = "loja") => {
+  if (!appointment) return null;
+  if (appointment.status === "in_progress") {
+    return { id: appointment.id, status: "in_progress", already: true };
+  }
+  if (appointment.status !== "done") {
+    throw _appointmentActionError(409, "Somente atendimentos concluídos podem ser reabertos.", "invalid_status");
+  }
+  try {
+    await pool.query(
+      `UPDATE appointments SET status = 'in_progress', updated_at = NOW()
+       WHERE id = $1 AND status = 'done'`,
+      [appointment.id],
+    );
+  } catch (error) {
+    if (error?.code === "23P01") {
+      throw _appointmentActionError(409, "O horário deste atendimento já foi ocupado por outro agendamento.", "slot_taken");
+    }
+    throw error;
+  }
+  await ordersService.updateStatus(
+    appointment.order_id,
+    3,
+    actor === "profissional" ? "Atendimento reaberto pelo profissional" : "Atendimento reaberto pela loja",
+  );
+  return { id: appointment.id, status: "in_progress", already: false };
+};
+
+const reopenAppointment = async (appointmentId) => {
+  const row = (await pool.query(
+    `SELECT id, order_id, status FROM appointments WHERE id = $1 LIMIT 1`,
+    [appointmentId],
+  )).rows[0];
+  if (!row) return null;
+  return reopenAppointmentRecord(row, "loja");
+};
+
+const _photosEnabled = () => tableExists("appointment_photos");
+
+const addAppointmentPhoto = async (appointment, companyId, file, upload, professionalId = null, uploadedByUserId = null) => {
+  if (!(await _photosEnabled())) {
+    throw _appointmentActionError(503, "Fotos ainda não habilitadas: a migração do banco está pendente.", "photos_unavailable");
+  }
+  if (!appointment || !["pending", "confirmed", "in_progress", "done"].includes(appointment.status)) {
+    throw _appointmentActionError(409, "Não é possível adicionar fotos a este atendimento.", "invalid_status");
+  }
+  const mime = String(file?.mimetype || "").toLowerCase();
+  if (!ALLOWED_PHOTO_MIME.includes(mime)) {
+    throw _appointmentActionError(400, "Formato não suportado. Use JPG, PNG ou WEBP.", "invalid_file");
+  }
+  const count = await pool.query("SELECT COUNT(*)::int AS n FROM appointment_photos WHERE appointment_id = $1", [appointment.id]);
+  if (Number(count.rows[0]?.n || 0) >= MAX_PHOTOS) {
+    throw _appointmentActionError(409, `Limite de ${MAX_PHOTOS} fotos por atendimento.`, "photo_limit");
+  }
+  const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
+  const filename = `appointments/${companyId}/${appointment.id}/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
+  const { url } = await upload(file.buffer, filename, mime, file.originalname);
+  // Auditoria de quem enviou pela loja (coluna opcional — DB_CHANGES_NEEDED.md).
+  const userId = _positiveInt(uploadedByUserId);
+  const withUploader = userId != null && (await columnExists("appointment_photos", "uploaded_by_user_id"));
+  const inserted = withUploader
+    ? await pool.query(
+        `INSERT INTO appointment_photos (appointment_id, company_id, professional_id, url, uploaded_by_user_id)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id, url, created_at`,
+        [appointment.id, companyId, professionalId, url, userId],
+      )
+    : await pool.query(
+        `INSERT INTO appointment_photos (appointment_id, company_id, professional_id, url)
+         VALUES ($1, $2, $3, $4) RETURNING id, url, created_at`,
+        [appointment.id, companyId, professionalId, url],
+      );
+  return inserted.rows[0];
+};
+
+const addPhotoForStore = async (appointmentId, companyId, file, upload, uploadedByUserId = null) => {
+  const appointment = (await pool.query(
+    "SELECT id, status FROM appointments WHERE id = $1 AND company_id = $2 LIMIT 1",
+    [appointmentId, companyId],
+  )).rows[0];
+  if (!appointment) return null;
+  return addAppointmentPhoto(appointment, companyId, file, upload, null, uploadedByUserId);
+};
+
+const addPhotoForProfessional = (appointment, companyId, professionalId, file, upload) =>
+  addAppointmentPhoto(appointment, companyId, file, upload, professionalId);
+
+const removePhotoForStore = async (appointmentId, companyId, photoId) => {
+  if (!(await _photosEnabled())) {
+    throw _appointmentActionError(503, "Fotos ainda não habilitadas: a migração do banco está pendente.", "photos_unavailable");
+  }
+  const id = _positiveInt(photoId);
+  if (!id) throw _appointmentActionError(400, "Foto inválida.", "invalid_photo");
+  const result = await pool.query(
+    `DELETE FROM appointment_photos p USING appointments a
+     WHERE p.id = $1 AND p.appointment_id = $2 AND p.company_id = $3
+       AND a.id = p.appointment_id AND a.company_id = $3
+     RETURNING p.id`,
+    [id, appointmentId, companyId],
+  );
+  return result.rows[0] ? { id, removed: true } : null;
+};
+
+const removePhotoForProfessional = (appointmentId, companyId, photoId) =>
+  removePhotoForStore(appointmentId, companyId, photoId);
 
 // Serviço para uso da LOJA: aceita serviço pausado (o agendamento já existe).
 const _loadServiceAny = async (db, companyId, serviceId) => {
@@ -839,6 +951,7 @@ const getOrderAppointment = async (orderId) => {
     client_stats: stats.rows[0] || { total: 0, done: 0, no_show: 0, cancelled: 0, last_visit_at: null },
     client_history: history.rows,
     photos,
+    photos_enabled: await tableExists("appointment_photos"),
   };
 };
 
@@ -1025,6 +1138,15 @@ module.exports = {
   professionalOptions,
   createManualBooking,
   markNoShow,
+  reopenAppointment,
+  addPhotoForStore,
+  removePhotoForStore,
+  MAX_PHOTOS,
+  _sharedProfessionalActions: {
+    reopenAppointmentRecord,
+    addPhotoForProfessional,
+    removePhotoForProfessional,
+  },
   getOrderAppointment,
   listServicesForAi,
   upcomingForPhone,

@@ -380,6 +380,9 @@ router.get("/appointments/company/:companyId", authMiddleware, authorizeCompanyP
 router.get("/appointments/company/:companyId/availability", authMiddleware, authorizeCompanyParam("companyId"), appointments.availability);
 router.post("/appointments", authMiddleware, authorizeCompanyBody(), appointments.create);
 router.patch("/appointments/:id/reschedule", authMiddleware, authorizeAppointment, appointments.reschedule);
+router.patch("/appointments/:id/reopen", authMiddleware, authorizeAppointment, appointments.reopen);
+router.post("/appointments/:id/photos", authMiddleware, authorizeAppointment, professionalPortal.upload.single("image"), appointments.addPhoto);
+router.delete("/appointments/:id/photos/:photoId", authMiddleware, authorizeAppointment, appointments.removePhoto);
 router.get("/appointments/:id/professionals", authMiddleware, authorizeAppointment, appointments.professionalOptions);
 
 //dashboard (aggregated executive view)
@@ -568,6 +571,9 @@ router.post("/pagarme/kyc", authMiddleware, authorizeCompanyBody(), pagarme.kyc)
 router.get("/pagarme/status/:companyId", authMiddleware, authorizeCompanyParam("companyId"), pagarme.status);
 router.get("/pagarme/recipient/:companyId", authMiddleware, authorizeCompanyParam("companyId"), pagarme.recipient);
 router.patch("/pagarme/transfer-settings", authMiddleware, authorizeCompanyBody(), pagarme.updateTransferSettings);
+// Formas online aceitas pela loja (Pix / cartão) — controle interno do Arbian.
+router.get("/pagarme/accepted-methods/:companyId", authMiddleware, authorizeCompanyParam("companyId"), pagarme.acceptedMethods);
+router.patch("/pagarme/accepted-methods", authMiddleware, authorizeCompanyBody(), pagarme.updateAcceptedMethods);
 router.get("/pagarme/payments/:companyId", authMiddleware, authorizeCompanyParam("companyId"), pagarme.payments);
 router.get("/pagarme/financial-dashboard/:companyId", authMiddleware, authorizeCompanyParam("companyId"), pagarme.financialDashboard);
 router.get("/pagarme/fee-profile", authMiddleware, pagarme.feeProfile);

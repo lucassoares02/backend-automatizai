@@ -1,4 +1,5 @@
 const service = require("../services/appointmentsService");
+const minio = require("./minioController");
 
 const _fail = (res, error, fallback) => {
   if (!error.status || error.status >= 500) console.error(`${fallback}:`, error);
@@ -113,6 +114,52 @@ const noShow = async (req, res) => {
   }
 };
 
+// PATCH /appointments/:id/reopen — ação autenticada da loja.
+const reopen = async (req, res) => {
+  const { id } = req.params;
+  if (!_validId(id)) return res.status(400).json({ error: "Invalid ID" });
+  try {
+    const result = await service.reopenAppointment(Number(id));
+    if (!result) return res.status(404).json({ error: "Atendimento não encontrado." });
+    return res.status(200).json(result);
+  } catch (error) {
+    return _fail(res, error, "Failed to reopen appointment");
+  }
+};
+
+// POST /appointments/:id/photos (multipart "image").
+const addPhoto = async (req, res) => {
+  const { id } = req.params;
+  if (!_validId(id)) return res.status(400).json({ error: "Invalid ID" });
+  if (!req.file) return res.status(400).json({ error: "Nenhuma imagem enviada" });
+  try {
+    const photo = await service.addPhotoForStore(
+      Number(id),
+      req.authorizedCompanyId,
+      req.file,
+      (buffer, filename, mime) => minio.uploadFile(buffer, filename, mime),
+      req.user?.id,
+    );
+    if (!photo) return res.status(404).json({ error: "Atendimento não encontrado." });
+    return res.status(201).json(photo);
+  } catch (error) {
+    return _fail(res, error, "Failed to upload appointment photo");
+  }
+};
+
+// DELETE /appointments/:id/photos/:photoId.
+const removePhoto = async (req, res) => {
+  const { id, photoId } = req.params;
+  if (!_validId(id) || !_validId(photoId)) return res.status(400).json({ error: "Invalid ID" });
+  try {
+    const result = await service.removePhotoForStore(Number(id), req.authorizedCompanyId, Number(photoId));
+    if (!result) return res.status(404).json({ error: "Foto não encontrada." });
+    return res.status(200).json(result);
+  } catch (error) {
+    return _fail(res, error, "Failed to remove appointment photo");
+  }
+};
+
 // ─── n8n / IA de atendimento (x-api-key) ─────────────────────────────────────
 
 // GET /n8n/company/:companyId/services
@@ -162,6 +209,9 @@ module.exports = {
   professionalOptions,
   findByOrder,
   noShow,
+  reopen,
+  addPhoto,
+  removePhoto,
   aiServices,
   aiUpcoming,
   aiCreateBooking,

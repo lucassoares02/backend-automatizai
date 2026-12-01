@@ -1,5 +1,6 @@
 const service = require("../services/pagarmeService");
 const { verifyPaymentSession, tokenFromRequest } = require("../helpers/publicPaymentSession");
+const acceptedMethodsService = require("../services/pagarmeAcceptedMethodsService");
 
 const _paymentSessionForOrder = (req, orderId) => {
   const session = verifyPaymentSession(tokenFromRequest(req));
@@ -137,6 +138,43 @@ const updateTransferSettings = async (req, res) => {
   } catch (error) {
     console.error("Pagar.me transfer settings error:", error.message);
     return res.status(error.status || 500).json({ error: error.message || "Falha ao atualizar transferências automáticas" });
+  }
+};
+
+/**
+ * Formas de pagamento online aceitas pela loja (controle interno do Arbian).
+ * GET :companyId → { pix, card, configurable }.
+ */
+const acceptedMethods = async (req, res) => {
+  const companyId = req.params.companyId;
+  if (!companyId || isNaN(companyId)) {
+    return res.status(400).json({ error: "companyId inválido" });
+  }
+  try {
+    return res.status(200).json(await acceptedMethodsService.getSettings(Number(companyId)));
+  } catch (error) {
+    console.error("Pagar.me accepted methods error:", error.message);
+    return res.status(error.status || 500).json({ error: error.message || "Falha ao carregar as formas de pagamento" });
+  }
+};
+
+/**
+ * Salva as formas aceitas. Body: { company_id, pix: bool, card: bool } (ao menos uma ativa).
+ */
+const updateAcceptedMethods = async (req, res) => {
+  const companyId = req.body?.company_id ?? req.body?.companyId;
+  if (!companyId || isNaN(companyId)) {
+    return res.status(400).json({ error: "company_id é obrigatório" });
+  }
+  try {
+    const result = await acceptedMethodsService.updateSettings(Number(companyId), {
+      pix: req.body?.pix,
+      card: req.body?.card,
+    });
+    return res.status(200).json(result);
+  } catch (error) {
+    console.error("Pagar.me update accepted methods error:", error.message);
+    return res.status(error.status || 500).json({ error: error.message || "Falha ao salvar as formas de pagamento" });
   }
 };
 
@@ -371,4 +409,4 @@ const webhook = async (req, res) => {
   }
 };
 
-module.exports = { connect, kyc, status, recipient, updateTransferSettings, payments, financialDashboard, feeProfile, subscriptionFeeProfile, balance, withdraw, threeDsToken, payCard, payPix, listCards, deleteCard, webhook };
+module.exports = { connect, kyc, status, recipient, updateTransferSettings, acceptedMethods, updateAcceptedMethods, payments, financialDashboard, feeProfile, subscriptionFeeProfile, balance, withdraw, threeDsToken, payCard, payPix, listCards, deleteCard, webhook };

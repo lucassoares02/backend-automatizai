@@ -7,6 +7,7 @@ const orderWebhookService = require("./orderWebhookService");
 const orderAutoAcceptService = require("./orderAutoAcceptService");
 const bookingService = require("./bookingService");
 const { columnExists, tableExists } = require("../helpers/schema");
+const acceptedMethodsService = require("./pagarmeAcceptedMethodsService");
 const { createPaymentSession } = require("../helpers/publicPaymentSession");
 const {
   subscriptionPlatformSplitCents,
@@ -1793,6 +1794,8 @@ const createCardCharge = async (orderId, cardToken, extra = {}) => {
     throw Object.assign(new Error("card_token ou saved_card_id é obrigatório."), { status: 400 });
   }
   const order = await _loadOrderForCharge(orderId);
+  // A loja escolhe em Formas de Pagamento se aceita cartão online.
+  await acceptedMethodsService.assertMethodAccepted(order.company_id, "card");
   const { totalCents, split } = _computeSplit(order);
   // Regra atual do produto: todas as cobranças são à vista. Mantemos a regra no
   // service (além da UI) para que payloads alterados no navegador não habilitem
@@ -2049,6 +2052,8 @@ const createCardCharge = async (orderId, cardToken, extra = {}) => {
  */
 const createPixCharge = async (orderId, extra = {}) => {
   const order = await _loadOrderForCharge(orderId);
+  // A loja escolhe em Formas de Pagamento se aceita Pix online.
+  await acceptedMethodsService.assertMethodAccepted(order.company_id, "pix");
   const { totalCents, split } = _computeSplit(order);
   const expiresIn = Number(process.env.PAGARME_PIX_EXPIRES_IN || 3600);
 

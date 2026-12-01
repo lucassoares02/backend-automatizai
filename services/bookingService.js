@@ -7,6 +7,7 @@
 // para as telas atuais de pedidos já mostrarem o agendamento.
 
 const pool = require("../db");
+const pagarmeAcceptedMethodsService = require("./pagarmeAcceptedMethodsService");
 const campaignsService = require("./campaignsService");
 const couponsService = require("./couponsService");
 const productOptionsService = require("./productOptionsService");
@@ -647,8 +648,13 @@ const createBookingOrder = async (data, options = {}) => {
     !subscriptionMode && !includedByActivePlan && ONLINE_PROVIDERS.includes(data.payment_provider)
       ? data.payment_provider
       : null;
+  // Pagar.me: respeita as formas online aceitas pela loja (Pix e/ou cartão).
   const onlineMethod =
-    paymentProvider && ["pix", "card"].includes(data.online_payment_method) ? data.online_payment_method : null;
+    paymentProvider === "pagarme"
+      ? await pagarmeAcceptedMethodsService.resolveOnlineMethod(companyId, data.online_payment_method)
+      : paymentProvider && ["pix", "card"].includes(data.online_payment_method)
+        ? data.online_payment_method
+        : null;
   let paymentMethodId = null;
   if (!paymentProvider && !subscriptionMode && !includedByActivePlan) {
     paymentMethodId = Number(data.payment_method_id);
