@@ -77,26 +77,33 @@ const find = async (id) => {
 
 const create = async (data) => {
   // espera um objeto com propriedades em camelCase (ex: { someField: 'x' })
+  // Empresa criada por admin (POST /companiessss) NÃO gera vínculo em
+  // user_companies. Sem `id`, deixa o banco gerar pela sequence (enviar NULL
+  // explícito violaria o NOT NULL da PK).
   const { id, name, description, status, phone } = data;
+  const businessSegment = normalizeBusinessSegment(data.business_segment);
   const hasSlug = await columnExists("companies", "slug");
+  const hasBusinessSegment =
+    businessSegment !== null && (await columnExists("companies", "business_segment"));
+
+  const buildInsert = (slug) => {
+    const fields = { name, description, status, phone };
+    if (id !== undefined && id !== null && id !== "") fields.id = id;
+    if (slug !== undefined) fields.slug = slug;
+    if (hasBusinessSegment) fields.business_segment = businessSegment;
+    const columns = Object.keys(fields);
+    const placeholders = columns.map((_, i) => `$${i + 1}`);
+    return pool.query(
+      `INSERT INTO companies (${columns.join(", ")})
+       VALUES (${placeholders.join(", ")})
+       RETURNING *`,
+      Object.values(fields),
+    );
+  };
+
   const result = hasSlug
-    ? await insertWithUniqueCompanySlug({
-        db: pool,
-        name,
-        insert: (slug) =>
-          pool.query(
-            `INSERT INTO companies (id, name, description, status, phone, slug)
-             VALUES ($1, $2, $3, $4, $5, $6)
-             RETURNING *`,
-            [id, name, description, status, phone, slug],
-          ),
-      })
-    : await pool.query(
-        `INSERT INTO companies (id, name, description, status, phone)
-         VALUES ($1, $2, $3, $4, $5)
-         RETURNING *`,
-        [id, name, description, status, phone],
-      );
+    ? await insertWithUniqueCompanySlug({ db: pool, name, insert: (slug) => buildInsert(slug) })
+    : await buildInsert(undefined);
   return result.rows[0];
 };
 

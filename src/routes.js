@@ -294,6 +294,8 @@ router.patch("/orders/:id/seen", authMiddleware, authorizeOrder, orders.markOrde
 router.get("/orders/company/:id", authMiddleware, authorizeCompanyParam("id"), orders.findByCompany);
 router.get("/orders/today/:id", authMiddleware, authorizeCompanyParam("id"), orders.findTodayByCompany);
 router.get("/orders/summary/:id", authMiddleware, authorizeCompanyParam("id"), orders.summarize);
+// Formas de pagamento online (Pagar.me) disponíveis no "Novo pedido" do painel.
+router.get("/orders/online-payment-options/:id", authMiddleware, authorizeCompanyParam("id"), orders.onlinePaymentOptions);
 router.get("/orders/:id", authMiddleware, authorizeOrder, orders.find);
 router.post("/orders", authMiddleware, authorizeCompanyBody(), orders.create);
 // Cria/edita pedido a partir de { order, company_id, client_id?, items:[{id,quantity}] }.

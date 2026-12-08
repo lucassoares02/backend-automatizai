@@ -78,8 +78,13 @@ const update = async (req, res) => {
 const dispatch = async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const result = await service.dispatchCampaign(id);
-    return res.status(200).json(result);
+    // Opcional: status que a tela mostrava. Se a campanha mudou (outro aparelho,
+    // cron), o disparo é recusado com 409 em vez de repetir o envio.
+    const expectedStatus = req.body?.expected_status ?? req.query.expected_status;
+    // 202: a campanha já está travada em 'running'; o n8n é chamado em segundo
+    // plano e o resultado aparece no status ('sent' / 'failed').
+    const { done, ...result } = await service.startDispatch(id, { expectedStatus });
+    return res.status(202).json(result);
   } catch (error) {
     console.error("Campaign dispatch error:", error.message);
     return res.status(error.status || 500).json({ error: error.message || "Falha ao disparar campanha" });

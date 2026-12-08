@@ -139,6 +139,11 @@ const fakeQuery = async (sql, params = []) => {
     };
   }
 
+  // Trava atômica do disparo (status -> 'running').
+  if (sql.includes("SET status = 'running'")) {
+    return { rows: params[0] === OWN_CAMPAIGN ? [{ id: OWN_CAMPAIGN }] : [], rowCount: 1 };
+  }
+
   if (sql.startsWith("SELECT * FROM campaigns WHERE id = $1 AND company_id = $2")) {
     return { rows: [{ id: OWN_CAMPAIGN, company_id: OWN_COMPANY, status: "scheduled", audience_type: "selected", title: "Promo" }] };
   }
@@ -334,8 +339,10 @@ test("GET /campaigns/:id não expõe cliente de outra empresa", async () => {
 
 test("POST /campaigns/:id/dispatch só envia para clientes da empresa", async () => {
   const res = await send("POST", `/campaigns/${OWN_CAMPAIGN}/dispatch`);
-  assert.equal(res.status, 200);
+  // 202: o n8n é chamado em segundo plano logo após a resposta.
+  assert.equal(res.status, 202);
   assert.equal(res.body.clients_count, 1);
+  for (let i = 0; i < 50 && webhookPayloads.length === 0; i++) await new Promise((r) => setTimeout(r, 5));
   assert.equal(webhookPayloads.length, 1);
   assert.deepEqual(webhookPayloads[0].clients.map((c) => c.client_id), [OWN_CLIENT]);
 });

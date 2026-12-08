@@ -318,7 +318,8 @@ const create = async (data) => {
     // Disparo imediato quando "Agora".
     if (scheduleType === "now") {
       // fora da transação: falha no n8n não deve desfazer a campanha criada.
-      dispatchCampaign(campaign.id).catch((e) => console.error(`[campaigns] dispatch imediato falhou id=${campaign.id}: ${e.message}`));
+      // Só a partir de 'scheduled': se algo já a disparou, não repete.
+      dispatchCampaign(campaign.id, { allowedStatuses: ["scheduled"] }).catch((e) => console.error(`[campaigns] dispatch imediato falhou id=${campaign.id}: ${e.message}`));
     }
 
     return await find(campaign.id, companyId);
@@ -342,6 +343,17 @@ const update = async (id, companyId, data) => {
   const scheduleType = SCHEDULE_TYPES.includes(data.schedule_type) ? data.schedule_type : camp.schedule_type;
   const period = data.period !== undefined ? (PERIODS.includes(data.period) ? data.period : null) : camp.period;
   const scheduledDate = scheduleType === "scheduled" ? data.scheduled_date || camp.scheduled_date : null;
+  // Editar não dispara: uma campanha 'now' salva pela edição ficaria parada
+  // para sempre (o cron só pega schedule_type='scheduled').
+  if (scheduleType === "now") {
+    throw Object.assign(
+      new Error('Ao editar, escolha "Programar" com dia e período. Para enviar agora, use "Disparar agora" na lista de campanhas.'),
+      { status: 400 },
+    );
+  }
+  if (!scheduledDate) {
+    throw Object.assign(new Error("Data é obrigatória para campanha programada."), { status: 400 });
+  }
   const products = await _buildProducts(companyId, data.products);
   const selectedClientIds =
     audienceType === "selected" && Array.isArray(data.client_ids) ? [...new Set(data.client_ids.map(Number).filter(Boolean))] : null;
@@ -427,9 +439,69 @@ const _postWebhook = async (payload) => {
   }
 };
 
-// Resolve o público, grava campaign_clients, chama o n8n e atualiza o status.
-// Usado tanto pelo disparo imediato ('now') quanto pelo cron (campanhas 'scheduled').
-const dispatchCampaign = async (campaignId) => {
+// ─── Trava de disparo ─────────────────────────────────────────────────────────
+// O disparo envia mensagens reais. Para nunca enviar duas vezes quando o cron,
+// o "Disparar agora" e outro aparelho correm juntos, a campanha só é disparada
+// por quem conseguir a transição atômica para 'running' (UPDATE ... WHERE status
+// IN (...) RETURNING). Quem chegar depois recebe 409 e não envia nada.
+
+// Status a partir dos quais o disparo manual é aceito. 'sent' = reenvio (mesmos
+// destinatários); mantido sem parâmetro por compatibilidade com Portal/Mobile.
+const MANUAL_DISPATCH_STATUSES = ["draft", "scheduled", "failed", "sent"];
+
+const _STATUS_CONFLICT_MESSAGES = {
+  running: "Esta campanha já está sendo enviada. Aguarde e confira o status antes de tentar de novo.",
+  sent: "Esta campanha já foi enviada. Atualize a lista e use \"Reenviar\" se quiser enviar de novo.",
+  failed: "O último envio desta campanha falhou. Atualize a lista antes de tentar de novo.",
+  scheduled: "Esta campanha ainda não foi enviada. Atualize a lista antes de tentar de novo.",
+  draft: "Esta campanha ainda é um rascunho. Atualize a lista antes de tentar de novo.",
+};
+
+const _conflict = (status) =>
+  Object.assign(
+    new Error(_STATUS_CONFLICT_MESSAGES[status] || "O status atual da campanha não permite o disparo."),
+    { status: 409, campaign_status: status },
+  );
+
+// Resolve quais status o disparo aceita. `expectedStatus` (opcional, enviado
+// pelo cliente) restringe ao status que a tela mostrava: se outro aparelho já
+// mudou a campanha, o disparo é recusado em vez de repetir o envio.
+const _resolveAllowedStatuses = ({ allowedStatuses, expectedStatus } = {}) => {
+  const base = Array.isArray(allowedStatuses) && allowedStatuses.length ? allowedStatuses : MANUAL_DISPATCH_STATUSES;
+  if (expectedStatus === undefined || expectedStatus === null || expectedStatus === "") return base;
+  const expected = String(expectedStatus);
+  if (!MANUAL_DISPATCH_STATUSES.includes(expected)) {
+    throw Object.assign(new Error("Status esperado inválido para o disparo."), { status: 400 });
+  }
+  return base.includes(expected) ? [expected] : [];
+};
+
+// Transição atômica para 'running'. Lança 404 (não existe) ou 409 (status não
+// permite / outro disparo já ganhou a corrida).
+const _claimCampaign = async (campaignId, allowedStatuses) => {
+  if (allowedStatuses.length) {
+    const res = await pool.query(
+      `UPDATE campaigns
+          SET status = 'running', fired_at = NOW(), updated_at = NOW()
+        WHERE id = $1 AND status = ANY($2::text[])
+        RETURNING id`,
+      [campaignId, allowedStatuses],
+    );
+    if (res.rows[0]) return;
+  }
+  const cur = await pool.query("SELECT status FROM campaigns WHERE id = $1", [campaignId]);
+  if (!cur.rows[0]) throw Object.assign(new Error("Campanha não encontrada."), { status: 404 });
+  throw _conflict(cur.rows[0].status);
+};
+
+const _markFailed = (campaignId) =>
+  pool
+    .query("UPDATE campaigns SET status = 'failed', updated_at = NOW() WHERE id = $1 AND status = 'running'", [campaignId])
+    .catch((e) => console.error(`[campaigns] não foi possível marcar falha id=${campaignId}: ${e.message}`));
+
+// Depois da trava: resolve o público, grava campaign_clients e monta o payload
+// do n8n. Nada é enviado aqui.
+const _prepareDispatch = async (campaignId) => {
   const campRes = await pool.query(
     `SELECT ca.*, comp.name AS company_name
        FROM campaigns ca JOIN companies comp ON comp.id = ca.company_id
@@ -498,22 +570,50 @@ const dispatchCampaign = async (campaignId) => {
     report_url: "/api/campaigns/webhook/report",
   };
 
-  await pool.query("UPDATE campaigns SET status = 'running', fired_at = NOW(), clients_count = $2, updated_at = NOW() WHERE id = $1", [
-    campaign.id,
-    targets.length,
-  ]);
+  await pool.query("UPDATE campaigns SET clients_count = $2, updated_at = NOW() WHERE id = $1", [campaign.id, targets.length]);
+  return { campaign, payload, clientsCount: targets.length };
+};
 
+// Chama o n8n e grava o resultado ('sent' / 'failed').
+const _sendPrepared = async ({ campaign, payload, clientsCount }) => {
   try {
     await _postWebhook(payload);
     await pool.query("UPDATE campaigns SET status = 'sent', updated_at = NOW() WHERE id = $1", [campaign.id]);
-    console.log(`[campaigns] disparada id=${campaign.id} clientes=${targets.length}`);
+    console.log(`[campaigns] disparada id=${campaign.id} clientes=${clientsCount}`);
   } catch (err) {
-    await pool.query("UPDATE campaigns SET status = 'failed', updated_at = NOW() WHERE id = $1", [campaign.id]);
+    await _markFailed(campaign.id);
     console.error(`[campaigns] falha ao disparar id=${campaign.id}: ${err.message}`);
     throw err;
   }
+};
 
-  return { id: campaign.id, clients_count: targets.length };
+// Trava + prepara. Se a preparação falhar, a campanha não fica presa em 'running'.
+const _claimAndPrepare = async (campaignId, opts) => {
+  const allowed = _resolveAllowedStatuses(opts);
+  await _claimCampaign(campaignId, allowed);
+  try {
+    return await _prepareDispatch(campaignId);
+  } catch (err) {
+    await _markFailed(campaignId);
+    throw err;
+  }
+};
+
+// Disparo completo, aguardando o n8n. Usado pelo cron (allowedStatuses:
+// ['scheduled']) e pelo "Agora" da criação.
+const dispatchCampaign = async (campaignId, opts = {}) => {
+  const prepared = await _claimAndPrepare(campaignId, opts);
+  await _sendPrepared(prepared);
+  return { id: prepared.campaign.id, clients_count: prepared.clientsCount };
+};
+
+// Disparo manual (POST /campaigns/:id/dispatch): trava e prepara de forma
+// síncrona e responde logo; a chamada ao n8n (até 15 s) segue em segundo plano.
+// O cliente acompanha o resultado pelo status ('running' → 'sent' / 'failed').
+const startDispatch = async (campaignId, opts = {}) => {
+  const prepared = await _claimAndPrepare(campaignId, opts);
+  const done = _sendPrepared(prepared).catch(() => {}); // erro já logado e gravado como 'failed'
+  return { id: prepared.campaign.id, status: "running", clients_count: prepared.clientsCount, done };
 };
 
 // Callback do n8n: atualiza status/mensagem/horário de envio por cliente.
@@ -633,6 +733,8 @@ module.exports = {
   update,
   remove,
   dispatchCampaign,
+  startDispatch,
+  MANUAL_DISPATCH_STATUSES,
   reportFromWebhook,
   findDueCampaigns,
   getActivePricesMap,

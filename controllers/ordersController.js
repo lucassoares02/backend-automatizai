@@ -102,6 +102,20 @@ const create = async (req, res) => {
   }
 };
 
+// Formas online disponíveis para o "Novo pedido" do painel: { enabled, pix, card }.
+const onlinePaymentOptions = async (req, res) => {
+  const companyId = Number(req.params.id);
+  if (!Number.isInteger(companyId) || companyId <= 0) {
+    return res.status(400).json({ error: "Empresa inválida." });
+  }
+  try {
+    return res.status(200).json(await service.getOnlinePaymentOptions(companyId));
+  } catch (error) {
+    console.error("Error loading online payment options:", error);
+    return res.status(500).json({ error: "Failed to load online payment options" });
+  }
+};
+
 /**
  * Cria (order nula) ou edita (order = id) um pedido a partir de uma lista enxuta
  * de itens do cardápio. O preço é resolvido no servidor (menu_items + campanha).
@@ -209,6 +223,7 @@ module.exports = {
   unseenCountByCompany,
   markCompanyOrdersViewed,
   markOrderViewed,
+  onlinePaymentOptions,
   find,
   summarize,
   create,

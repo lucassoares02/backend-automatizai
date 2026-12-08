@@ -4,6 +4,7 @@ const campaignsService = require("./campaignsService");
 const couponsService = require("./couponsService");
 const bookingService = require("./bookingService");
 const pagarmeService = require("./pagarmeService");
+const pagarmeAcceptedMethodsService = require("./pagarmeAcceptedMethodsService");
 const { generateUniqueOrderTag } = require("../helpers/orderTag");
 const { columnExists, tableExists } = require("../helpers/schema");
 const { assertIdsBelongToCompany } = require("../helpers/tenantOwnership");
@@ -245,10 +246,75 @@ const CLIENT_NOT_OWNED = "Cliente não pertence a esta empresa.";
 // O corpo pode trazer o id como string; a conferência de dono e a gravação usam o mesmo número.
 const _toId = (value) => (value === null || value === undefined ? null : Number(value));
 
+// ─── Pagamento online no pedido criado pelo painel ─────────────────────────────
+// Mesma regra do cardápio público: a loja só recebe online com o recebedor
+// Pagar.me habilitado (com self-heal do status) e apenas pelas formas aceitas
+// (Pix e/ou cartão). Devolve { enabled, pix, card } — nunca lança por falha de
+// sincronização com a Pagar.me (conta como desabilitado).
+const ONLINE_METHODS = ["pix", "card"];
+const ONLINE_METHOD_LABEL = { pix: "Pix", card: "Cartão de crédito" };
+const _onlineServiceFee = () =>
+  Number(Number(process.env.PUBLIC_SERVICE_FEE_AMOUNT ?? 1.49).toFixed(2));
+
+const getOnlinePaymentOptions = async (companyId) => {
+  const r = await pool.query(
+    "SELECT pagarme_recipient_id, pagarme_charges_enabled FROM companies WHERE id = $1",
+    [Number(companyId)],
+  );
+  const company = r.rows[0];
+  const disabled = { enabled: false, pix: false, card: false, service_fee: 0 };
+  if (!company) return disabled;
+  let enabled = company.pagarme_charges_enabled === true;
+  if (!enabled && company.pagarme_recipient_id) {
+    try {
+      const status = await pagarmeService.refreshRecipientStatus(Number(companyId));
+      enabled = status?.charges_enabled === true;
+    } catch (_) {
+      enabled = false;
+    }
+  }
+  if (!enabled) return disabled;
+  const accepted = await pagarmeAcceptedMethodsService.getAcceptedMethods(Number(companyId));
+  return {
+    enabled: true,
+    pix: accepted.pix === true,
+    card: accepted.card === true,
+    service_fee: _onlineServiceFee(),
+  };
+};
+
+// Valida o sub-método online pedido pelo painel. Sem pedido de online devolve
+// null (pedido presencial, comportamento anterior — o n8n também usa esta rota).
+const _resolvePanelOnlineMethod = async (companyId, requested) => {
+  if (requested === undefined || requested === null || requested === "") return null;
+  const method = String(requested).trim().toLowerCase();
+  if (!ONLINE_METHODS.includes(method)) {
+    throw Object.assign(new Error("Forma de pagamento online inválida. Use Pix ou cartão."), { status: 400 });
+  }
+  const options = await getOnlinePaymentOptions(companyId);
+  if (!options.enabled) {
+    throw Object.assign(
+      new Error("O pagamento online não está disponível para esta loja."),
+      { status: 409, code: "online_payment_unavailable" },
+    );
+  }
+  if (options[method] !== true) {
+    throw Object.assign(
+      new Error(`Esta loja não aceita pagamento online com ${ONLINE_METHOD_LABEL[method]}.`),
+      { status: 409, code: "online_method_disabled" },
+    );
+  }
+  return method;
+};
+
 const create = async (data) => {
   const { company_id, notes, items, delivery_address, scheduled_for } = data;
   const client_id = Number(data.client_id);
-  const payment_method_id = _toId(data.payment_method_id);
+  // Pagamento online (Pagar.me): o pedido nasce em "Pagamento Pendente" (10) e o
+  // cliente paga pelo link de acompanhamento (/pedido/:uuid). Sem forma presencial.
+  const onlineMethod = await _resolvePanelOnlineMethod(company_id, data.online_payment_method);
+  const payment_provider = onlineMethod ? "pagarme" : null;
+  const payment_method_id = onlineMethod ? null : _toId(data.payment_method_id);
 
   // delivery_type é BOOLEAN no DB (TRUE = entrega, FALSE = retirada).
   // Aceita boolean direto, ou string 'delivery'/'pickup' por compatibilidade.
@@ -305,7 +371,13 @@ const create = async (data) => {
       couponDiscount = redeemed.discount;
     }
 
-    const total = subtotal + delivery_fee - manualDiscount - couponDiscount;
+    // Taxa de serviço: mesma regra do fluxo público — cobrada só no pagamento
+    // online, entra no total cobrado pela Pagar.me e fica com a plataforma.
+    const service_fee = payment_provider ? _onlineServiceFee() : 0;
+    const total = Number(
+      (subtotal + delivery_fee - manualDiscount - couponDiscount + service_fee).toFixed(2),
+    );
+    const initialStatus = payment_provider ? 10 : 1;
 
     // Colunas de cupom são opcionais no schema (mesmo critério do fluxo público).
     const hasCouponCols =
@@ -318,10 +390,14 @@ const create = async (data) => {
       "delivery_type", "scheduled_for", "tag",
     ];
     const values = [
-      company_id, client_id, 1, notes ?? null, subtotal, delivery_fee,
+      company_id, client_id, initialStatus, notes ?? null, subtotal, delivery_fee,
       manualDiscount, total, payment_method_id ?? null, delivery_address ?? null,
       delivery_type ?? null, scheduledFor, tag,
     ];
+    if (payment_provider) {
+      columns.push("payment_provider", "service_fee", "online_payment_method");
+      values.push(payment_provider, service_fee, onlineMethod);
+    }
     if (hasCouponCols) {
       columns.push("coupon_id", "coupon_discount");
       values.push(couponId, couponDiscount);
@@ -352,11 +428,19 @@ const create = async (data) => {
       );
     }
 
+    if (payment_provider) {
+      await client.query(
+        "INSERT INTO order_status_history (order_id, status) VALUES ($1, $2)",
+        [order.id, String(initialStatus)],
+      );
+    }
+
     await client.query("COMMIT");
     const createdOrder = await find(order.id);
-    // Pedido criado por este fluxo é presencial e já nasce em "Aguardando".
-    // O webhook é assíncrono e só começa depois da transação estar confirmada.
-    orderWebhookService.notifyAwaitingOrder(order.id);
+    // Pedido presencial já nasce em "Aguardando" e dispara o webhook (assíncrono,
+    // só depois da transação confirmada). O online só vai para "Aguardando" quando
+    // a Pagar.me confirmar o pagamento (_markOrderPaid dispara o webhook).
+    if (initialStatus === 1) orderWebhookService.notifyAwaitingOrder(order.id);
     return createdOrder;
   } catch (err) {
     await client.query("ROLLBACK");
@@ -912,6 +996,7 @@ module.exports = {
   find,
   summarize,
   create,
+  getOnlinePaymentOptions,
   upsertCart,
   quoteCart,
   updateStatus,
