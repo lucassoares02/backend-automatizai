@@ -263,6 +263,9 @@ router.post("/admin/stores/:companyId/users", authMiddleware, requireSystemAdmin
 router.delete("/admin/stores/:companyId/users/:userId", authMiddleware, requireSystemAdminUser, adminStores.unlinkUser);
 // Exclusão completa da loja (body { confirm_name } com o nome exato da loja).
 router.delete("/admin/stores/:companyId", authMiddleware, requireSystemAdminUser, adminStores.deleteStore);
+// Somente admin do sistema (usuário, não API Key): cadastro de todos os usuários
+// ativos com as empresas vinculadas (somente leitura).
+router.get("/admin/users", authMiddleware, requireSystemAdminUser, adminStores.listActiveUsers);
 router.post("/search-address", authMiddleware, connections.searchAddress);
 
 //additional_info

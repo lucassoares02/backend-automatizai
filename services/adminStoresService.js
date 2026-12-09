@@ -76,4 +76,31 @@ const unlinkUser = async (companyId, userId, db = pool) => {
   if (result.rowCount === 0) throw _error("LINK_NOT_FOUND", "Vínculo não encontrado");
 };
 
-module.exports = { listStores, listStoreUsers, linkUserByEmail, unlinkUser, normalizeEmail, isValidEmail };
+// Todos os usuários ativos com as lojas a que estão vinculados (user_companies).
+// Usuário sem vínculo vem com `companies: []`. Nunca devolve a senha.
+const listActiveUsers = async (db = pool) => {
+  const result = await db.query(
+    `SELECT u.id, u.name, u.email, u.phone, u.document, u.birthday,
+            u.created_at, COALESCE(u.is_system_admin, FALSE) AS is_system_admin,
+            COALESCE(
+              json_agg(
+                json_build_object(
+                  'id', c.id,
+                  'name', c.name,
+                  'business_segment', c.business_segment,
+                  'linked_at', uc.created_at
+                ) ORDER BY c.name ASC NULLS LAST, c.id ASC
+              ) FILTER (WHERE c.id IS NOT NULL),
+              '[]'::json
+            ) AS companies
+       FROM users u
+       LEFT JOIN user_companies uc ON uc.user_id = u.id
+       LEFT JOIN companies c ON c.id = uc.company_id
+      WHERE u.active IS TRUE
+      GROUP BY u.id
+      ORDER BY u.name ASC NULLS LAST, u.email ASC, u.id ASC`,
+  );
+  return result.rows;
+};
+
+module.exports = { listStores, listStoreUsers, listActiveUsers, linkUserByEmail, unlinkUser, normalizeEmail, isValidEmail };

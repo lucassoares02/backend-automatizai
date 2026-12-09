@@ -62,3 +62,20 @@ test("remover vínculo inexistente retorna LINK_NOT_FOUND", async () => {
   const db = fakeDb([["DELETE FROM user_companies", { rowCount: 0 }]]);
   await assert.rejects(service.unlinkUser(7, 3, db), { code: "LINK_NOT_FOUND" });
 });
+
+test("GET /admin/users exige admin do sistema autenticado por usuário", () => {
+  const layer = routes.stack.find((l) => l.route?.path === "/admin/users" && l.route.methods.get);
+  assert.ok(layer);
+  assert.ok(layer.route.stack.map((s) => s.handle).includes(requireSystemAdminUser));
+});
+
+test("listActiveUsers filtra só ativos, agrega empresas e não expõe a senha", async () => {
+  const rows = [{ id: 3, name: "Ana", email: "ana@x.com", companies: [{ id: 7, name: "Loja" }] }];
+  const db = fakeDb([["FROM users u", { rows }]]);
+  const out = await service.listActiveUsers(db);
+  assert.deepEqual(out, rows);
+  const [sql] = db.calls[0];
+  assert.match(sql, /u\.active IS TRUE/);
+  assert.match(sql, /json_agg/);
+  assert.doesNotMatch(sql, /password/);
+});

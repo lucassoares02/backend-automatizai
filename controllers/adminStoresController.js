@@ -40,6 +40,15 @@ const listStoreUsers = async (req, res) => {
   }
 };
 
+// Todos os usuários ativos do sistema com as empresas vinculadas.
+const listActiveUsers = async (req, res) => {
+  try {
+    return res.status(200).json({ success: true, data: await service.listActiveUsers() });
+  } catch (error) {
+    return _fail(res, error, "Falha ao listar os usuários");
+  }
+};
+
 const linkUser = async (req, res) => {
   const companyId = _parseId(req.params.companyId);
   if (!companyId) return res.status(400).json({ success: false, error: "Loja inválida" });
@@ -85,4 +94,4 @@ const deleteStore = async (req, res) => {
   }
 };
 
-module.exports = { listStores, listStoreUsers, linkUser, unlinkUser, deleteStore };
+module.exports = { listStores, listStoreUsers, listActiveUsers, linkUser, unlinkUser, deleteStore };
