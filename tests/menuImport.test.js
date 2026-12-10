@@ -345,3 +345,109 @@ test("confirmação devolve 400 com o ref do item sem preço", async () => {
   assert.equal(res.body.error, "PRICE_MISSING");
   assert.equal(res.body.ref, "i1");
 });
+
+// Envia várias imagens pelo multer real, com o webhook substituído.
+const postImages = async (files) => {
+  const original = service.sendToWebhook;
+  const sent = [];
+  service.sendToWebhook = async (args) => { sent.push(args); return { status: 200, pack: pack() }; };
+  const app = express();
+  app.post("/menu-import", controller.upload, controller.importMenu);
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  try {
+    const form = new FormData();
+    form.append("company_id", "7");
+    for (const { size, type, name } of files) {
+      form.append("images", new Blob([Buffer.alloc(size)], { type }), name);
+    }
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/menu-import`, { method: "POST", body: form });
+    return { status: res.status, body: await res.json(), sent };
+  } finally {
+    service.sendToWebhook = original;
+    await new Promise((resolve) => server.close(resolve));
+  }
+};
+
+test("várias imagens passam pelo multer e chegam juntas ao controller", async () => {
+  const { status, sent } = await postImages([
+    { size: 1024, type: "image/png", name: "pagina1.png" },
+    { size: 2048, type: "image/jpeg", name: "pagina2.jpg" },
+  ]);
+  assert.equal(status, 200);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].file, null);
+  assert.deepEqual(sent[0].images.map((i) => i.originalname), ["pagina1.png", "pagina2.jpg"]);
+});
+
+test("imagens: PDF no campo images é recusado, imagem acima de 10 MB vira 413 e mais de 20 vira 400", async () => {
+  const pdf = await postImages([{ size: 10, type: "application/pdf", name: "a.pdf" }]);
+  assert.equal(pdf.status, 400);
+  assert.equal(pdf.body.error, "INVALID_FILE");
+
+  const big = await postImages([
+    { size: 10, type: "image/png", name: "a.png" },
+    { size: 10 * MB + 1, type: "image/png", name: "b.png" },
+  ]);
+  assert.equal(big.status, 413);
+  assert.equal(big.sent.length, 0);
+
+  const many = await postImages(Array.from({ length: 21 }, (_, i) => ({ size: 10, type: "image/png", name: `${i}.png` })));
+  assert.equal(many.status, 400);
+  assert.equal(many.body.error, "TOO_MANY_FILES");
+  assert.equal(many.sent.length, 0);
+});
+
+test("imagens são encaminhadas ao webhook como image_N com images_count", async () => {
+  await withFetch(ok, async (calls) => {
+    const res = fakeRes();
+    const images = [
+      { buffer: Buffer.from("a"), mimetype: "image/png", originalname: "um.png" },
+      { buffer: Buffer.from("bb"), mimetype: "image/webp", originalname: Buffer.from("cardápio.webp", "utf8").toString("latin1") },
+    ];
+    await controller.importMenu({ body: { company_id: "7" }, images }, res);
+
+    assert.equal(res.statusCode, 200);
+    const form = calls[0].options.body;
+    assert.equal(form.get("source"), "images");
+    assert.equal(form.get("images_count"), "2");
+    assert.equal(form.get("file"), null);
+    assert.equal(form.get("image_0").name, "um.png");
+    assert.equal(form.get("image_1").name, "cardápio.webp");
+    assert.equal(form.get("image_1").type, "image/webp");
+  });
+});
+
+test("merchant_id do iFood vai para o mesmo webhook com source ifood", async () => {
+  await withFetch(ok, async (calls) => {
+    const res = fakeRes();
+    await controller.importMenu({ body: { company_id: "7", merchant_id: " 3fbf567f-1a2b-4c3d-9e8f-0123452793e8 " } }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(calls[0].url, "https://n8n.arbian.com.br/webhook/cardapio-digital");
+    const form = calls[0].options.body;
+    assert.equal(form.get("source"), "ifood");
+    assert.equal(form.get("merchant_id"), "3fbf567f-1a2b-4c3d-9e8f-0123452793e8");
+    assert.equal(form.get("url"), null);
+  });
+});
+
+test("merchant_id inválido ou combinado com outra origem é recusado", async () => {
+  await withFetch(ok, async (calls) => {
+    const cases = [
+      [{ body: { company_id: "7", merchant_id: "abc def" } }, "INVALID_MERCHANT"],
+      [{ body: { company_id: "7", merchant_id: "x".repeat(129) } }, "INVALID_MERCHANT"],
+      [{ body: { company_id: "7", merchant_id: "abc", url: "https://loja.com" } }, "INVALID_SOURCE"],
+      [{ body: { company_id: "7" }, file: { buffer: Buffer.from("x"), mimetype: "application/pdf", originalname: "a.pdf" },
+         images: [{ buffer: Buffer.from("x"), mimetype: "image/png", originalname: "a.png" }] }, "INVALID_SOURCE"],
+    ];
+    for (const [req, code] of cases) {
+      const res = fakeRes();
+      await controller.importMenu(req, res);
+      assert.equal(res.statusCode, 400);
+      assert.equal(res.body.error, code);
+    }
+    assert.equal(calls.length, 0);
+  });
+});

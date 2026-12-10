@@ -15,16 +15,28 @@ const _webhookAuthHeader = () => {
 
 const _error = (code, message, extra = {}) => Object.assign(new Error(message), { code, ...extra });
 
-// Encaminha o cardápio ao n8n como multipart/form-data: campos `company_id`,
-// `source` ("file" | "url"), `url` (quando houver) e o binário em `file`.
+// Encaminha o cardápio ao n8n (fluxo `cardapio-digital`) como multipart/form-data:
+// - `company_id` e `source`: "file" | "images" | "url" | "ifood";
+// - source=file   → binário em `file` (PDF);
+// - source=images → binários em `image_0`, `image_1`… e `images_count`, na ordem escolhida;
+// - source=url    → `url`;
+// - source=ifood  → `merchant_id` (a busca no iFood é feita pelo n8n).
 // Devolve `{ status, pack }`: 200 = há itens; 422 = nada aproveitável (motivo em review.issues).
-const sendToWebhook = async ({ companyId, url, file }) => {
+const sendToWebhook = async ({ companyId, url, file, images = [], merchantId }) => {
+  const source = file ? "file" : images.length ? "images" : merchantId ? "ifood" : "url";
   const form = new FormData();
   form.append("company_id", String(companyId));
-  form.append("source", file ? "file" : "url");
-  if (url) form.append("url", url);
-  if (file) {
+  form.append("source", source);
+  if (source === "url") form.append("url", url);
+  if (source === "ifood") form.append("merchant_id", merchantId);
+  if (source === "file") {
     form.append("file", new Blob([file.buffer], { type: file.mimetype }), file.originalname);
+  }
+  if (source === "images") {
+    form.append("images_count", String(images.length));
+    images.forEach((image, i) => {
+      form.append(`image_${i}`, new Blob([image.buffer], { type: image.mimetype }), image.originalname);
+    });
   }
 
   const auth = _webhookAuthHeader();

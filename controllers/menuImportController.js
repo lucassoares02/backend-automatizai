@@ -2,9 +2,13 @@ const multer = require("multer");
 const service = require("../services/menuImportService");
 
 const MAX_URL_LENGTH = 2048;
-const ALLOWED_MIME_TYPES = ["application/pdf", "image/jpeg", "image/jpg", "image/png", "image/webp"];
+const IMAGE_MIME_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+const ALLOWED_MIME_TYPES = ["application/pdf", ...IMAGE_MIME_TYPES];
 const MAX_PDF_BYTES = 50 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_IMAGES = 20;
+// Merchant id do iFood (UUID no formato atual); aceita só letras, números e hífen.
+const MERCHANT_ID_PATTERN = /^[A-Za-z0-9-]{1,128}$/;
 
 const _upload = multer({
   storage: multer.memoryStorage(),
@@ -12,8 +16,12 @@ const _upload = multer({
   // O +1 é porque ele recusa o arquivo ao atingir o teto, e 50 MB exatos são permitidos.
   limits: { fileSize: MAX_PDF_BYTES + 1 },
   fileFilter: (_req, file, cb) => {
-    if (ALLOWED_MIME_TYPES.includes(file.mimetype)) return cb(null, true);
-    const error = new Error("Formato não suportado. Use PDF, JPG, PNG ou WEBP.");
+    // `file`: um PDF (ou uma imagem, por compatibilidade); `images`: só imagens.
+    const allowed = file.fieldname === "images" ? IMAGE_MIME_TYPES : ALLOWED_MIME_TYPES;
+    if (allowed.includes(file.mimetype)) return cb(null, true);
+    const error = new Error(
+      file.fieldname === "images" ? "Formato não suportado. Use JPG, PNG ou WEBP." : "Formato não suportado. Use PDF, JPG, PNG ou WEBP.",
+    );
     error.code = "INVALID_FILE";
     return cb(error);
   },
@@ -21,15 +29,24 @@ const _upload = multer({
 
 // Traduz os erros do multer em respostas 4xx (o handler global devolveria 500).
 const upload = (req, res, next) => {
-  _upload.single("file")(req, res, (error) => {
+  _upload.fields([
+    { name: "file", maxCount: 1 },
+    { name: "images", maxCount: MAX_IMAGES },
+  ])(req, res, (error) => {
     if (!error) {
-      if (req.file && req.file.mimetype !== "application/pdf" && req.file.size > MAX_IMAGE_BYTES) {
-        return res.status(413).json({ error: "FILE_TOO_LARGE", message: "A imagem deve ter no máximo 10 MB." });
+      req.file = req.files?.file?.[0];
+      req.images = req.files?.images || [];
+      const all = [...(req.file ? [req.file] : []), ...req.images];
+      if (all.some((f) => f.mimetype !== "application/pdf" && f.size > MAX_IMAGE_BYTES)) {
+        return res.status(413).json({ error: "FILE_TOO_LARGE", message: "Cada imagem deve ter no máximo 10 MB." });
       }
       return next();
     }
     if (error.code === "LIMIT_FILE_SIZE") {
       return res.status(413).json({ error: "FILE_TOO_LARGE", message: "O arquivo deve ter no máximo 50 MB." });
+    }
+    if (error.code === "LIMIT_FILE_COUNT" || error.code === "LIMIT_UNEXPECTED_FILE") {
+      return res.status(400).json({ error: "TOO_MANY_FILES", message: `Envie no máximo ${MAX_IMAGES} imagens por vez.` });
     }
     if (error.code === "INVALID_FILE") {
       return res.status(400).json({ error: "INVALID_FILE", message: error.message });
@@ -49,27 +66,41 @@ const _isValidUrl = (value) => {
 
 // ─── POST /menu-import ──────────────────────────────────────────────────────
 
+// multer entrega o nome do arquivo em latin1; os acentos vêm em UTF-8.
+const _utf8Name = (file) => ({ ...file, originalname: Buffer.from(file.originalname, "latin1").toString("utf8") });
+
+// Origens aceitas (exatamente uma): `file` (PDF), `images` (várias imagens),
+// `url` (cardápio publicado) ou `merchant_id` (loja no iFood).
 const importMenu = async (req, res) => {
   const companyId = parseInt(req.body?.company_id, 10);
   const url = (req.body?.url || "").toString().trim();
-  const file = req.file
-    ? // multer entrega o nome do arquivo em latin1; os acentos vêm em UTF-8.
-      { ...req.file, originalname: Buffer.from(req.file.originalname, "latin1").toString("utf8") }
-    : null;
+  const merchantId = (req.body?.merchant_id || "").toString().trim();
+  const file = req.file ? _utf8Name(req.file) : null;
+  const images = (req.images || []).map(_utf8Name);
 
   if (!companyId || Number.isNaN(companyId)) {
     return res.status(400).json({ error: "INVALID_COMPANY", message: "Empresa inválida." });
   }
-  if (Boolean(file) === Boolean(url)) {
-    return res.status(400).json({ error: "INVALID_SOURCE", message: "Envie um arquivo ou informe uma URL." });
+  const sources = [Boolean(file), images.length > 0, Boolean(url), Boolean(merchantId)].filter(Boolean).length;
+  if (sources !== 1) {
+    return res.status(400).json({
+      error: "INVALID_SOURCE",
+      message: "Envie um PDF, imagens, uma URL ou o merchant id do iFood (apenas um).",
+    });
+  }
+  if (images.length > MAX_IMAGES) {
+    return res.status(400).json({ error: "TOO_MANY_FILES", message: `Envie no máximo ${MAX_IMAGES} imagens por vez.` });
   }
   if (url && !_isValidUrl(url)) {
     return res.status(400).json({ error: "INVALID_URL", message: "Informe uma URL válida, começando com http:// ou https://." });
   }
+  if (merchantId && !MERCHANT_ID_PATTERN.test(merchantId)) {
+    return res.status(400).json({ error: "INVALID_MERCHANT", message: "Informe um merchant id do iFood válido." });
+  }
 
   let result;
   try {
-    result = await service.sendToWebhook({ companyId, url, file });
+    result = await service.sendToWebhook({ companyId, url, file, images, merchantId });
   } catch (error) {
     console.error("Falha ao extrair cardápio no webhook:", error.message);
     if (["UNSUPPORTED_VERSION", "COMPANY_MISMATCH", "INVALID_PACKAGE"].includes(error.code)) {
@@ -90,7 +121,7 @@ const importMenu = async (req, res) => {
     return res.status(422).json({
       error: "NO_MENU",
       code: issue?.code || null,
-      message: issue?.message || "Não encontramos um cardápio nesse arquivo ou link.",
+      message: issue?.message || "Não encontramos um cardápio nessa origem.",
       pack: result.pack,
     });
   }
