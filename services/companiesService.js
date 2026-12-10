@@ -8,7 +8,7 @@ const { columnExists } = require("../helpers/schema");
 // `nome_fantasia`/`razao_social`/`cnpj`). O CompaniesModel do Portal lê `name`.
 const findAllCompanies = async () => {
   const result = await pool.query(
-    `SELECT id, name, business_segment
+    `SELECT id, name, business_segment, logo_url
        FROM companies
       ORDER BY name ASC NULLS LAST`,
   );
