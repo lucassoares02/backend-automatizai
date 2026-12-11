@@ -205,6 +205,7 @@ const SERVICE_EVENT_BY_KIND = {
   rescheduled: 104,
   reminder_24h: 201,
   reminder_2h: 202,
+  reminder_custom: 203,
 };
 
 /** "sex, 10/10" e "14:30" no fuso da empresa. */
@@ -436,7 +437,7 @@ const notifyAppointmentEvent = async (orderId, kind) => {
 };
 
 /** Lembrete do cron. Lança em falha de envio para o cron poder tentar de novo. */
-const sendAppointmentReminder = (orderId, kind) => _sendServiceEvent(orderId, SERVICE_EVENT_BY_KIND[`reminder_${kind}`]);
+const sendAppointmentReminder = (orderId, kind = "custom") => _sendServiceEvent(orderId, SERVICE_EVENT_BY_KIND[`reminder_${kind}`]);
 
 /**
  * Notifica o n8n sobre mudança de status de pedido.

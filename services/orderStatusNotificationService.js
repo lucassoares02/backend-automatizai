@@ -43,13 +43,14 @@ const SERVICE_EVENTS = Object.freeze({
   104: "Agendamento remarcado",
   201: "Lembrete 24h antes",
   202: "Lembrete 2h antes",
+  203: "Lembrete de agendamento",
   109: "Atendimento concluído (pedir avaliação)",
   106: "Agendamento cancelado",
   107: "Agendamento recusado",
   111: "Não compareceu",
 });
-const SERVICE_NOTIFIABLE = [101, 102, 103, 104, 201, 202, 109, 106, 107, 111];
-const SERVICE_DEFAULT_ENABLED = new Set([101, 102, 104, 201, 202, 109, 106, 107]);
+const SERVICE_NOTIFIABLE = [101, 102, 103, 104, 203, 109, 106, 107, 111];
+const SERVICE_DEFAULT_ENABLED = new Set([101, 102, 104, 203, 109, 106, 107]);
 const SERVICE_DEFAULT_MESSAGES = {
   101: "Olá {cliente}! Recebemos seu pedido de horário de {servico} para {data} às {hora}. A {loja} vai confirmar e te avisamos por aqui. ⏳",
   102: "Olá {cliente}! Seu horário de {servico} com {profissional} está confirmado para {data} às {hora}. Te esperamos na {loja}! 📅",
@@ -57,6 +58,7 @@ const SERVICE_DEFAULT_MESSAGES = {
   104: "{cliente}, seu horário de {servico} foi remarcado para {data} às {hora} com {profissional}. Detalhes: {link}",
   201: "Lembrete 📅 {cliente}, seu horário de {servico} com {profissional} é {data} às {hora} na {loja}. Precisa remarcar? {link}",
   202: "{cliente}, falta pouco! Seu horário de {servico} é hoje às {hora} com {profissional}. Até já! 😉",
+  203: "Olá {cliente}! Passando para lembrar do seu horário de {servico} com {profissional} em {data}, às {hora}, na {loja}. Se precisar remarcar, fale com a gente: {link}",
   109: "Obrigado pela visita, {cliente}! 💜 Conta pra gente como foi o seu {servico}: {link_avaliacao}",
   106: "Olá {cliente}, seu agendamento de {servico} em {data} às {hora} foi cancelado. {motivo} Para marcar outro horário, fale com a {loja}.",
   107: "Olá {cliente}, a {loja} não conseguiu aceitar seu horário de {servico} em {data} às {hora}. {motivo} Que tal escolher outro horário? {link}",
@@ -75,6 +77,8 @@ const _defaultFor = (statusId) => ({
   group: _isService(statusId) ? "service" : "order",
   enabled: _enabledByDefault(statusId),
   message: _messageFor(statusId),
+  reminder_value: statusId === 203 ? 4 : null,
+  reminder_unit: statusId === 203 ? "hours" : null,
   is_default: true,
 });
 
@@ -87,7 +91,7 @@ const findByCompany = async (companyId) => {
   let rows = [];
   try {
     const result = await pool.query(
-      `SELECT status_id, enabled, message
+      `SELECT status_id, enabled, message, reminder_value, reminder_unit
          FROM order_status_notifications
         WHERE company_id = $1`,
       [companyId],
@@ -96,7 +100,7 @@ const findByCompany = async (companyId) => {
   } catch (err) {
     // Enquanto a migração (DB_CHANGES_NEEDED.md) não roda, a tabela não existe:
     // devolvemos apenas os defaults para não quebrar o portal.
-    if (err.code === "42P01") return ALL_NOTIFIABLE.map(_defaultFor);
+    if (err.code === "42P01" || err.code === "42703") return ALL_NOTIFIABLE.map(_defaultFor);
     throw err;
   }
   const byStatus = new Map(rows.map((r) => [Number(r.status_id), r]));
@@ -113,6 +117,8 @@ const findByCompany = async (companyId) => {
         row.message != null && String(row.message).trim() !== ""
           ? row.message
           : _messageFor(statusId),
+      reminder_value: Number(row.reminder_value) || 4,
+      reminder_unit: row.reminder_unit === "days" ? "days" : "hours",
       is_default: false,
     };
   });
@@ -138,15 +144,19 @@ const upsertMany = async (companyId, items) => {
         item.message != null && String(item.message).trim() !== ""
           ? String(item.message)
           : null;
+      const reminderValue = Math.min(30, Math.max(1, Number.parseInt(item.reminder_value, 10) || 4));
+      const reminderUnit = item.reminder_unit === "days" ? "days" : "hours";
       await client.query(
         `INSERT INTO order_status_notifications
-           (company_id, status_id, enabled, message, updated_at)
-         VALUES ($1, $2, $3, $4, NOW())
+           (company_id, status_id, enabled, message, reminder_value, reminder_unit, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, NOW())
          ON CONFLICT (company_id, status_id)
          DO UPDATE SET enabled = EXCLUDED.enabled,
                        message = EXCLUDED.message,
+                       reminder_value = EXCLUDED.reminder_value,
+                       reminder_unit = EXCLUDED.reminder_unit,
                        updated_at = NOW()`,
-        [companyId, statusId, enabled, message],
+        [companyId, statusId, enabled, message, statusId === 203 ? reminderValue : null, statusId === 203 ? reminderUnit : null],
       );
     }
     await client.query("COMMIT");
@@ -173,7 +183,7 @@ const resolveForStatus = async (companyId, statusId) => {
   let row;
   try {
     const { rows } = await pool.query(
-      `SELECT enabled, message
+      `SELECT enabled, message, reminder_value, reminder_unit
          FROM order_status_notifications
         WHERE company_id = $1 AND status_id = $2
         LIMIT 1`,
@@ -182,7 +192,7 @@ const resolveForStatus = async (companyId, statusId) => {
     row = rows[0];
   } catch (err) {
     // Tabela ainda não criada: mantém o comportamento histórico de disparo.
-    if (err.code === "42P01") return { enabled: def.enabled, message: def.message };
+    if (err.code === "42P01" || err.code === "42703") return { enabled: def.enabled, message: def.message, reminder_value: 4, reminder_unit: "hours" };
     throw err;
   }
   if (!row) return { enabled: def.enabled, message: def.message };
@@ -193,6 +203,8 @@ const resolveForStatus = async (companyId, statusId) => {
       row.message != null && String(row.message).trim() !== ""
         ? row.message
         : _messageFor(id),
+    reminder_value: Number(row.reminder_value) || 4,
+    reminder_unit: row.reminder_unit === "days" ? "days" : "hours",
   };
 };
 

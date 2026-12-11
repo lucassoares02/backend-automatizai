@@ -30,6 +30,11 @@ const upsert = async (req, res) => {
     return res.status(200).json(data);
   } catch (error) {
     console.error("Error saving order status notifications:", error);
+    if (error.code === "42703" || error.code === "42P01") {
+      return res.status(503).json({
+        error: "A configuração de lembretes ainda não está disponível. Aplique a alteração de banco pendente e tente novamente.",
+      });
+    }
     return res
       .status(500)
       .json({ error: "Failed to save order status notifications" });
