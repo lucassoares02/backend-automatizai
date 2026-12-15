@@ -4,6 +4,7 @@ const campaignsService = require("./campaignsService");
 const couponsService = require("./couponsService");
 const bookingService = require("./bookingService");
 const pagarmeService = require("./pagarmeService");
+const customerCreditService = require("./customerCreditService");
 const pagarmeAcceptedMethodsService = require("./pagarmeAcceptedMethodsService");
 const { generateUniqueOrderTag } = require("../helpers/orderTag");
 const { columnExists, tableExists } = require("../helpers/schema");
@@ -771,13 +772,32 @@ const updateStatus = async (id, status, cancelReason, options = {}) => {
       appointmentStatus: options.appointmentStatus ?? null,
     });
 
+    // Crédito por falta: cancelar devolve o crédito que o pedido usou; a falta
+    // em pedido pago online vira crédito (e aí NÃO há estorno integral).
+    let creditResult = null;
+    if (isCancellation && !STATUS_CANCELLED.includes(Number(current.status))) {
+      creditResult = await customerCreditService.onOrderCancelled(client, {
+        orderId: id,
+        current,
+        noShow: options.appointmentStatus === "no_show",
+        actor: options.actor || "system",
+      });
+    }
+
     await client.query("COMMIT");
+    if (creditResult?.creditIssued) {
+      customerCreditService.notifyCustomer(creditResult.credit.id, "issued");
+      order.customer_credit = { id: Number(creditResult.credit.id), amount_cents: Number(creditResult.credit.amount_cents) };
+    }
 
     // Fire-and-forget: o service decide se o status dispara e nunca lança —
     // falha do n8n não pode impactar a atualização do pedido.
-    orderWebhookService.notifyStatusChange(order, Number(status), {
-      noShow: options.appointmentStatus === "no_show",
-    });
+    // Com crédito emitido, a mensagem da falta é a do crédito (valor + links).
+    if (!creditResult?.creditIssued) {
+      orderWebhookService.notifyStatusChange(order, Number(status), {
+        noShow: options.appointmentStatus === "no_show",
+      });
+    }
     if (Number(status) === 1 && Number(current.status) !== 1) {
       orderWebhookService.notifyAwaitingOrder(order.id);
     }
@@ -787,6 +807,7 @@ const updateStatus = async (id, status, cancelReason, options = {}) => {
     // de pagamento não devem manter a transação do pedido aberta.
     const shouldRefund =
       [6, 7].includes(Number(status)) &&
+      !creditResult?.creditIssued &&
       current.payment_provider === "pagarme" &&
       current.payment_status === "paid";
     if (shouldRefund) {

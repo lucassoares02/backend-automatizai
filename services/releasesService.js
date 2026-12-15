@@ -1,0 +1,256 @@
+const fs = require("fs");
+const path = require("path");
+const pool = require("../db");
+
+// Releases do sistema (novidades implementadas), visíveis só para o admin do
+// sistema em Minha Conta → Configurações → Releases.
+//
+// Duas origens:
+//  - 'auto'   → registradas ao desenvolver um recurso, no arquivo
+//               api/releases/releases.json (versionado junto com o código).
+//               A API importa as entradas novas (pela "key") na primeira
+//               listagem de cada processo. Edições/exclusões feitas no portal
+//               são preservadas: a importação nunca sobrescreve.
+//  - 'manual' → criadas pelo admin no portal.
+
+const MANIFEST_PATH = path.join(__dirname, "..", "releases", "releases.json");
+
+const TITLE_MAX = 160;
+const DESCRIPTION_MAX = 20000;
+const IMAGE_URL_MAX = 1000;
+const SCOPES_MAX = 10;
+const KEY_RE = /^[a-z0-9][a-z0-9._-]{2,119}$/;
+
+const _error = (code, message) => Object.assign(new Error(message), { code });
+
+const _missingTable = (error) =>
+  error?.code === "42P01" ? _error("TABLE_MISSING", "Tabela releases ainda não criada no banco") : error;
+
+const _text = (value) => (typeof value === "string" ? value.trim() : "");
+
+const _parseDate = (value) => {
+  if (value === undefined || value === null || value === "") return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? undefined : d;
+};
+
+const _normalizeScopes = (value) => {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) return undefined;
+  const scopes = [...new Set(value.map(_text).filter(Boolean).map((s) => s.toLowerCase().slice(0, 30)))];
+  return scopes.length > SCOPES_MAX ? undefined : scopes;
+};
+
+const _validateImageUrl = (value) => {
+  if (value === null || value === "") return null;
+  const url = _text(value);
+  if (!/^https:\/\/\S+$/i.test(url) || url.length > IMAGE_URL_MAX) {
+    throw _error("INVALID_IMAGE", "URL da imagem inválida");
+  }
+  return url;
+};
+
+// Valida o corpo de criação (partial=false) ou edição (partial=true) e devolve
+// somente os campos aceitos.
+const validateInput = (body, { partial = false } = {}) => {
+  const input = body && typeof body === "object" ? body : {};
+  const out = {};
+
+  if (!partial || input.title !== undefined) {
+    const title = _text(input.title);
+    if (!title) throw _error("INVALID_TITLE", "Informe o título");
+    if (title.length > TITLE_MAX) throw _error("INVALID_TITLE", `Título com mais de ${TITLE_MAX} caracteres`);
+    out.title = title;
+  }
+  if (!partial || input.description !== undefined) {
+    const description = _text(input.description);
+    if (!description) throw _error("INVALID_DESCRIPTION", "Informe a descrição");
+    if (description.length > DESCRIPTION_MAX) throw _error("INVALID_DESCRIPTION", "Descrição muito longa");
+    out.description = description;
+  }
+  if (input.image_url !== undefined) out.image_url = _validateImageUrl(input.image_url);
+  if (input.scopes !== undefined) {
+    const scopes = _normalizeScopes(input.scopes);
+    if (scopes === undefined) throw _error("INVALID_SCOPES", "Áreas inválidas");
+    out.scopes = scopes;
+  }
+  if (input.released_at !== undefined) {
+    const date = _parseDate(input.released_at);
+    if (!date) throw _error("INVALID_DATE", "Data da release inválida");
+    out.released_at = date;
+  }
+  if (partial && Object.keys(out).length === 0) throw _error("NOTHING_TO_UPDATE", "Nada para alterar");
+  return out;
+};
+
+// ─── Importação automática (api/releases/releases.json) ─────────────────────
+
+// Lê e valida o manifesto. Entradas inválidas são ignoradas com aviso (um erro
+// de digitação não pode derrubar a importação das demais).
+const readManifest = (filePath = MANIFEST_PATH) => {
+  let raw;
+  try {
+    raw = fs.readFileSync(filePath, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
+  const parsed = JSON.parse(raw);
+  const list = Array.isArray(parsed) ? parsed : parsed?.releases;
+  if (!Array.isArray(list)) return [];
+
+  const seen = new Set();
+  const entries = [];
+  for (const item of list) {
+    const key = _text(item?.key);
+    try {
+      if (!KEY_RE.test(key)) throw _error("INVALID_KEY", "key inválida");
+      if (seen.has(key)) throw _error("DUPLICATED_KEY", "key repetida");
+      const data = validateInput(item);
+      const releasedAt = _parseDate(item.released_at);
+      if (releasedAt === undefined) throw _error("INVALID_DATE", "released_at inválido");
+      seen.add(key);
+      entries.push({ key, ...data, released_at: releasedAt });
+    } catch (error) {
+      console.warn(`[releases] Entrada ignorada em releases.json (${key || "sem key"}): ${error.message}`);
+    }
+  }
+  return entries;
+};
+
+const syncFromManifest = async ({ db = pool, entries = readManifest() } = {}) => {
+  let inserted = 0;
+  for (const e of entries) {
+    const result = await db.query(
+      `INSERT INTO releases (title, description, image_url, scopes, source, source_key, released_at)
+       VALUES ($1, $2, $3, $4, 'auto', $5, COALESCE($6, now()))
+       ON CONFLICT (source_key) WHERE source_key IS NOT NULL DO NOTHING
+       RETURNING id`,
+      [e.title, e.description, e.image_url ?? null, e.scopes ?? [], e.key, e.released_at],
+    );
+    if (result.rows[0]) inserted += 1;
+  }
+  return { total: entries.length, inserted };
+};
+
+// Importa uma vez por processo; se falhar (ex.: tabela ainda não criada),
+// tenta de novo na próxima chamada.
+let _syncPromise = null;
+const ensureSynced = (db = pool) => {
+  if (!_syncPromise) {
+    _syncPromise = syncFromManifest({ db })
+      .then((result) => {
+        if (result.inserted > 0) console.log(`[releases] ${result.inserted} release(s) importada(s) de releases.json`);
+        return result;
+      })
+      .catch((error) => {
+        _syncPromise = null;
+        throw _missingTable(error);
+      });
+  }
+  return _syncPromise;
+};
+
+const _resetSyncForTests = () => {
+  _syncPromise = null;
+};
+
+// ─── CRUD ───────────────────────────────────────────────────────────────────
+
+const SELECT = `SELECT r.id, r.title, r.description, r.image_url, r.scopes, r.source, r.source_key,
+                       r.released_at, r.created_at, r.updated_at, r.created_by_user_id,
+                       u.name AS created_by_name
+                  FROM releases r
+                  LEFT JOIN users u ON u.id = r.created_by_user_id`;
+
+const list = async (db = pool) => {
+  try {
+    await ensureSynced(db);
+  } catch (error) {
+    if (error.code === "TABLE_MISSING") throw error;
+    // Falha de leitura do manifesto não impede listar o que já está no banco.
+    console.error("[releases] Falha ao importar releases.json:", error.message);
+  }
+  try {
+    const result = await db.query(
+      `${SELECT} WHERE r.deleted_at IS NULL ORDER BY r.released_at DESC, r.id DESC`,
+    );
+    return result.rows;
+  } catch (error) {
+    throw _missingTable(error);
+  }
+};
+
+const _findActive = async (db, id) => {
+  const result = await db.query(`${SELECT} WHERE r.id = $1 AND r.deleted_at IS NULL`, [id]);
+  if (!result.rows[0]) throw _error("NOT_FOUND", "Release não encontrada");
+  return result.rows[0];
+};
+
+const create = async (body, userId, db = pool) => {
+  const data = validateInput(body);
+  try {
+    const result = await db.query(
+      `INSERT INTO releases (title, description, image_url, scopes, source, released_at, created_by_user_id)
+       VALUES ($1, $2, $3, $4, 'manual', COALESCE($5, now()), $6)
+       RETURNING id`,
+      [data.title, data.description, data.image_url ?? null, data.scopes ?? [], data.released_at ?? null, userId ?? null],
+    );
+    return await _findActive(db, result.rows[0].id);
+  } catch (error) {
+    throw _missingTable(error);
+  }
+};
+
+const UPDATABLE = ["title", "description", "image_url", "scopes", "released_at"];
+
+const update = async (id, body, db = pool) => {
+  const data = validateInput(body, { partial: true });
+  const sets = [];
+  const params = [];
+  for (const field of UPDATABLE) {
+    if (data[field] === undefined) continue;
+    params.push(data[field]);
+    sets.push(`${field} = $${params.length}`);
+  }
+  params.push(id);
+  try {
+    const result = await db.query(
+      `UPDATE releases SET ${sets.join(", ")}, updated_at = now()
+        WHERE id = $${params.length} AND deleted_at IS NULL
+        RETURNING id`,
+      params,
+    );
+    if (!result.rows[0]) throw _error("NOT_FOUND", "Release não encontrada");
+    return await _findActive(db, id);
+  } catch (error) {
+    throw _missingTable(error);
+  }
+};
+
+// Exclusão lógica: assim uma release automática não volta na próxima importação.
+const remove = async (id, db = pool) => {
+  try {
+    const result = await db.query(
+      `UPDATE releases SET deleted_at = now(), updated_at = now()
+        WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
+      [id],
+    );
+    if (!result.rows[0]) throw _error("NOT_FOUND", "Release não encontrada");
+  } catch (error) {
+    throw _missingTable(error);
+  }
+};
+
+module.exports = {
+  MANIFEST_PATH,
+  validateInput,
+  readManifest,
+  syncFromManifest,
+  ensureSynced,
+  list,
+  create,
+  update,
+  remove,
+  _resetSyncForTests,
+};

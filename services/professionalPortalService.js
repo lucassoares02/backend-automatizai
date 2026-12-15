@@ -235,7 +235,7 @@ const markNoShow = async (token, appointmentId) => {
   if (!["confirmed", "in_progress"].includes(appointment.status)) {
     throw _error(409, "Este atendimento não pode ser marcado como não comparecimento.", "invalid_status");
   }
-  await appointmentsService.markNoShow(appointment.order_id);
+  await appointmentsService.markNoShow(appointment.order_id, { actor: "professional" });
   return { id: appointment.id, status: "no_show", already: false };
 };
 

@@ -16,6 +16,7 @@ const orderAutoAcceptService = require("./orderAutoAcceptService");
 const { columnExists, tableExists } = require("../helpers/schema");
 const { subscriptionFilter } = require("../helpers/subscriptionFilter");
 const subscriptionBookingService = require("./subscriptionBookingService");
+const customerCreditService = require("./customerCreditService");
 const { generateUniqueOrderTag } = require("../helpers/orderTag");
 const { UUID_RE } = require("../helpers/companySlug");
 const slots = require("../helpers/bookingSlots");
@@ -126,6 +127,10 @@ const publicBookingInfo = async (companyId) => {
     min_notice_minutes: company?.notice ?? DEFAULTS.notice,
     cancel_window_hours: company?.cancelWindow ?? DEFAULTS.cancelWindow,
     requires_approval: company?.requiresApproval === true,
+    // Política de falta (texto para o checkout; `available` falso = migração pendente).
+    no_show_policy: company
+      ? await customerCreditService.getCompanyPolicy(company.id).catch(() => null)
+      : null,
   };
 };
 
@@ -644,19 +649,28 @@ const createBookingOrder = async (data, options = {}) => {
     });
     includedByActivePlan = (benefits.get(serviceId) || []).length > 0;
   }
-  const paymentProvider =
+  // Crédito por falta: o cliente pediu para usar o saldo (o portal envia
+  // `use_credit: true` quando mostra "Você tem R$ X de crédito").
+  const wantsCredit = data.use_credit === true && !subscriptionMode && !includedByActivePlan;
+  let paymentProvider =
     !subscriptionMode && !includedByActivePlan && ONLINE_PROVIDERS.includes(data.payment_provider)
       ? data.payment_provider
       : null;
   // Pagar.me: respeita as formas online aceitas pela loja (Pix e/ou cartão).
-  const onlineMethod =
+  let onlineMethod =
     paymentProvider === "pagarme"
       ? await pagarmeAcceptedMethodsService.resolveOnlineMethod(companyId, data.online_payment_method)
       : paymentProvider && ["pix", "card"].includes(data.online_payment_method)
         ? data.online_payment_method
         : null;
   let paymentMethodId = null;
-  if (!paymentProvider && !subscriptionMode && !includedByActivePlan) {
+  // Com crédito, a forma de pagamento pode faltar: se o saldo cobrir tudo não
+  // há o que pagar; se não cobrir, a falta é recusada dentro da transação.
+  let paymentDeferred = false;
+  if (!paymentProvider && !subscriptionMode && !includedByActivePlan && wantsCredit &&
+      (data.payment_method_id == null || data.payment_method_id === "")) {
+    paymentDeferred = true;
+  } else if (!paymentProvider && !subscriptionMode && !includedByActivePlan) {
     paymentMethodId = Number(data.payment_method_id);
     const method = Number.isInteger(paymentMethodId)
       ? await pool.query("SELECT 1 FROM payment_methods WHERE id = $1 AND company_id = $2 AND active = true", [
@@ -770,7 +784,6 @@ const createBookingOrder = async (data, options = {}) => {
     unitPrice = subscriptionMode || includedByActivePlan ? 0 : Number(unitPrice.toFixed(2));
 
     const serviceFeeAmount = Number(process.env.PUBLIC_SERVICE_FEE_AMOUNT ?? 1.49);
-    const serviceFee = paymentProvider ? Number(serviceFeeAmount.toFixed(2)) : 0;
 
     if (stockRequirements.size) await reserveStock(client, companyId, stockRequirements);
     const subtotal = Number((unitPrice + addOnsSubtotal).toFixed(2));
@@ -792,7 +805,26 @@ const createBookingOrder = async (data, options = {}) => {
       couponId = redeemed.coupon_id;
       couponDiscount = Number(redeemed.discount || 0);
     }
-    const total = Number(Math.max(0, subtotal + serviceFee - couponDiscount).toFixed(2));
+    // Crédito por falta: abate do valor dos itens (depois do cupom). Cobriu
+    // tudo → sem pagamento online e sem taxa de serviço; senão a diferença é
+    // paga normalmente (online com a taxa). Débito na mesma transação do pedido.
+    const goodsCents = Math.max(0, Math.round((subtotal - couponDiscount) * 100));
+    let creditPlan = [];
+    let creditUsedCents = 0;
+    if (wantsCredit && goodsCents > 0) {
+      const credits = await customerCreditService.lockAvailable(client, companyId, clientId);
+      ({ plan: creditPlan, used_cents: creditUsedCents } = customerCreditService.planUsage(credits, goodsCents));
+    }
+    if (creditUsedCents > 0 && creditUsedCents >= goodsCents) {
+      paymentProvider = null;
+      onlineMethod = null;
+      paymentMethodId = null;
+    } else if (paymentDeferred) {
+      throw _error(400, "Escolha como pagar a diferença.", "PAYMENT_REQUIRED");
+    }
+    const creditUsed = creditUsedCents / 100;
+    const serviceFee = paymentProvider ? Number(serviceFeeAmount.toFixed(2)) : 0;
+    const total = Number(Math.max(0, subtotal + serviceFee - couponDiscount - creditUsed).toFixed(2));
     const initialStatus = paymentProvider ? 10 : 1;
     const tag = await generateUniqueOrderTag(client);
 
@@ -827,6 +859,20 @@ const createBookingOrder = async (data, options = {}) => {
       extraCols += ", subscription_id";
       extraValues += `, $${params.length}`;
     }
+    // Política de falta aceita no checkout (só vale para pagamento online).
+    const policy = paymentProvider
+      ? await customerCreditService.policySnapshotFor(client, companyId, data.no_show_policy_accepted === true)
+      : null;
+    if (policy) {
+      params.push(policy.no_show_retention_percent, policy.no_show_policy_accepted_at);
+      extraCols += ", no_show_retention_percent, no_show_policy_accepted_at";
+      extraValues += `, $${params.length - 1}, $${params.length}`;
+    }
+    if (creditUsedCents > 0) {
+      params.push(creditUsed);
+      extraCols += ", customer_credit_amount";
+      extraValues += `, $${params.length}`;
+    }
     // delivery_type FALSE = atendimento no estabelecimento (sem entrega).
     const orderRes = await client.query(
       `INSERT INTO orders (
@@ -842,6 +888,7 @@ const createBookingOrder = async (data, options = {}) => {
     if (couponId) {
       await couponsService.recordRedemption(client, { couponId, orderId: order.id, clientId, discount: couponDiscount });
     }
+    if (creditPlan.length) await customerCreditService.consume(client, creditPlan, order.id, "customer");
 
     const hasSubscriptionOrderItems = await columnExists("order_items", "subscription_id");
     const serviceItemRes = await client.query(
@@ -919,6 +966,7 @@ const createBookingOrder = async (data, options = {}) => {
     const appointment = appointmentRes.rows[0];
     return {
       ...order,
+      credit_used_cents: creditUsedCents,
       appointment: {
         id: appointment.id,
         status: appointment.status,

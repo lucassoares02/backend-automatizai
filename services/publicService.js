@@ -1563,6 +1563,12 @@ const changePendingOnlinePaymentMethod = async ({
     if ((!changeableOnline && !changeableOffline) || settled) {
       throw Object.assign(new Error("Este pedido não pode mais ter a forma de pagamento alterada."), { status: 409 });
     }
+    // Pedido totalmente pago com crédito (sem forma nem provedor): nada a pagar.
+    const nothingToPay = !order.payment_provider &&
+      Number(order.total || 0) - Number(order.service_fee || 0) <= 0;
+    if (nothingToPay) {
+      throw Object.assign(new Error("Este pedido já está pago com crédito."), { status: 409 });
+    }
     if (
       order.delivery_fee_pending_agreement === true &&
       !order.delivery_fee_agreement_confirmed_at
@@ -1855,6 +1861,19 @@ const getPublicOrder = async ({ id, phone }) => {
   row.review = await reviewsService.getForOrder(row.id);
   // Pedido de serviço: horário, profissional e regras de cancelar/remarcar.
   row.appointment = await bookingService.getForOrder(row.id, row.status);
+  // Falta com crédito: o acompanhamento mostra o crédito e leva à tela dele.
+  const customerCreditService = require("./customerCreditService");
+  const credit = await customerCreditService.forOriginOrder(row.id).catch(() => null);
+  row.no_show_credit = credit
+    ? {
+        token: credit.token,
+        status: credit.status,
+        amount_cents: credit.amount_cents,
+        balance_cents: credit.balance_cents,
+        refund_preview_cents: credit.refund_preview_cents,
+        expires_at: credit.expires_at,
+      }
+    : null;
   return row;
 };
 

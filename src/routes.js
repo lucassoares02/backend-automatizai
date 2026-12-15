@@ -19,6 +19,7 @@ const payment_methods = require("../controllers/payment_methodsController");
 const connections = require("../controllers/connectionsController");
 const adminFlows = require("../controllers/adminFlowsController");
 const adminStores = require("../controllers/adminStoresController");
+const releases = require("../controllers/releasesController");
 const aiIgnoredPhoneNumbers = require("../controllers/aiIgnoredPhoneNumbersController");
 const additional_info = require("../controllers/additional_infoController");
 const orders = require("../controllers/ordersController");
@@ -48,6 +49,7 @@ const deliveries = require("../controllers/deliveriesController");
 const deliveryDrivers = require("../controllers/deliveryDriversController");
 const professionals = require("../controllers/professionalsController");
 const appointments = require("../controllers/appointmentsController");
+const customerCredits = require("../controllers/customerCreditsController");
 const professionalPortal = require("../controllers/professionalPortalController");
 const stripe = require("../controllers/stripeController");
 const pagarme = require("../controllers/pagarmeController");
@@ -266,6 +268,13 @@ router.delete("/admin/stores/:companyId", authMiddleware, requireSystemAdminUser
 // Somente admin do sistema (usuário, não API Key): cadastro de todos os usuários
 // ativos com as empresas vinculadas (somente leitura).
 router.get("/admin/users", authMiddleware, requireSystemAdminUser, adminStores.listActiveUsers);
+// Somente admin do sistema (usuário, não API Key): releases do sistema (o que foi
+// implementado). As automáticas vêm de api/releases/releases.json.
+router.get("/admin/releases", authMiddleware, requireSystemAdminUser, releases.list);
+router.post("/admin/releases", authMiddleware, requireSystemAdminUser, releases.create);
+router.post("/admin/releases/upload-image", authMiddleware, requireSystemAdminUser, releases.upload.single("image"), releases.uploadImage);
+router.patch("/admin/releases/:id", authMiddleware, requireSystemAdminUser, releases.update);
+router.delete("/admin/releases/:id", authMiddleware, requireSystemAdminUser, releases.remove);
 router.post("/search-address", authMiddleware, connections.searchAddress);
 
 //additional_info
@@ -320,6 +329,15 @@ router.patch("/orders/:id/status", authMiddleware, authorizeOrder, orders.update
 // pedido de serviço: agendamento do pedido e "não compareceu"
 router.get("/orders/:id/appointment", authMiddleware, authorizeOrder, appointments.findByOrder);
 router.patch("/orders/:id/no-show", authMiddleware, authorizeOrder, appointments.noShow);
+router.delete("/orders/:id/no-show", authMiddleware, authorizeOrder, appointments.undoNoShow);
+// Crédito por falta (não comparecimento): política da loja, créditos e ajustes.
+const authorizeCustomerCredit = authorizeByLookup("SELECT company_id FROM customer_credits WHERE id = $1", "id");
+router.get("/no-show-policy/company/:companyId", authMiddleware, authorizeCompanyParam("companyId"), customerCredits.getPolicy);
+router.put("/no-show-policy", authMiddleware, authorizeCompanyBody(), customerCredits.updatePolicy);
+router.get("/customer-credits/company/:companyId", authMiddleware, authorizeCompanyParam("companyId"), customerCredits.listForCompany);
+router.get("/customer-credits/:id", authMiddleware, authorizeCustomerCredit, customerCredits.getForCompany);
+router.patch("/customer-credits/:id", authMiddleware, authorizeCustomerCredit, customerCredits.adjust);
+router.post("/customer-credits/:id/refund", authMiddleware, authorizeCustomerCredit, customerCredits.refundForCompany);
 router.patch(
   "/orders/:id/delivery-fee-agreement",
   authMiddleware,
@@ -532,6 +550,10 @@ router.post("/public/orders", publicLimiter, optionalCustomerAuth, publicCtrl.cr
 router.get("/public/company/:companyId/services/:serviceId/availability", publicLimiter, publicCtrl.serviceAvailability);
 router.post("/public/bookings", publicLimiter, optionalCustomerAuth, publicCtrl.createBooking);
 router.post("/public/orders/:id/reschedule", publicLimiter, publicCtrl.rescheduleAppointment);
+// Crédito por falta — posse pelo link (token UUID) ou id do cliente + telefone.
+router.get("/public/credits/:token", publicLimiter, customerCredits.getPublic);
+router.post("/public/credits/:token/refund", paymentLimiter, customerCredits.requestPublicRefund);
+router.get("/public/company/:companyId/credits", publicLimiter, customerCredits.availableForClient);
 router.patch("/public/orders/:id/online-payment-method", paymentMethodsLimiter, publicCtrl.changeOnlinePaymentMethod);
 router.post(
   "/public/orders/:id/payment-session",

@@ -1,0 +1,138 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const service = require("../services/releasesService");
+const routes = require("../src/routes");
+const { requireSystemAdminUser } = require("../src/middlewares/authorize");
+
+const fakeDb = (handlers) => {
+  const calls = [];
+  return {
+    calls,
+    query: async (sql, params) => {
+      calls.push([sql, params]);
+      for (const [match, reply] of handlers) {
+        if (sql.includes(match)) {
+          if (reply instanceof Error) throw reply;
+          return typeof reply === "function" ? reply(params) : reply;
+        }
+      }
+      throw new Error(`SQL inesperado: ${sql}`);
+    },
+  };
+};
+
+const writeManifest = (content) => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "releases-")), "releases.json");
+  fs.writeFileSync(file, typeof content === "string" ? content : JSON.stringify(content));
+  return file;
+};
+
+test("todas as rotas /admin/releases exigem admin do sistema autenticado por usuário", () => {
+  const layers = routes.stack.filter((l) => l.route?.path?.startsWith("/admin/releases"));
+  assert.equal(layers.length, 5);
+  for (const layer of layers) {
+    const handles = layer.route.stack.map((s) => s.handle);
+    assert.ok(handles.includes(requireSystemAdminUser), layer.route.path);
+  }
+});
+
+test("o releases.json versionado é válido e tem keys únicas", () => {
+  const raw = JSON.parse(fs.readFileSync(service.MANIFEST_PATH, "utf8"));
+  const entries = service.readManifest();
+  assert.ok(entries.length > 0);
+  assert.equal(entries.length, raw.length, "toda entrada do releases.json precisa ser válida");
+});
+
+test("manifesto ignora entradas inválidas ou repetidas e mantém as válidas", () => {
+  const file = writeManifest([
+    { key: "2026-12-15-ok", title: "  Novo recurso ", description: "Detalhes", scopes: ["Portal", "portal", "api"], released_at: "2026-12-15" },
+    { key: "2026-12-15-ok", title: "Repetida", description: "x" },
+    { key: "X", title: "Key inválida", description: "x" },
+    { key: "2026-12-15-sem-titulo", title: "", description: "x" },
+    { key: "2026-12-15-data-ruim", title: "t", description: "d", released_at: "ontem" },
+  ]);
+  const entries = service.readManifest(file);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].title, "Novo recurso");
+  assert.deepEqual(entries[0].scopes, ["portal", "api"]);
+  assert.equal(entries[0].released_at.toISOString().slice(0, 10), "2026-12-15");
+});
+
+test("manifesto ausente não quebra a importação", () => {
+  assert.deepEqual(service.readManifest(path.join(os.tmpdir(), "nao-existe-releases.json")), []);
+});
+
+test("importação usa ON CONFLICT e conta só as novas", async () => {
+  let n = 0;
+  const db = fakeDb([["INSERT INTO releases", () => ({ rows: n++ === 0 ? [{ id: 1 }] : [] })]]);
+  const entries = [
+    { key: "a-1", title: "A", description: "a", scopes: [], released_at: null },
+    { key: "b-2", title: "B", description: "b", scopes: [], released_at: null },
+  ];
+  const out = await service.syncFromManifest({ db, entries });
+  assert.deepEqual(out, { total: 2, inserted: 1 });
+  assert.ok(db.calls.every(([sql]) => sql.includes("ON CONFLICT (source_key) WHERE source_key IS NOT NULL DO NOTHING")));
+  assert.equal(db.calls[0][1][4], "a-1");
+});
+
+test("listagem sem a tabela responde TABLE_MISSING e tenta importar de novo depois", async () => {
+  service._resetSyncForTests();
+  const missing = Object.assign(new Error("relation \"releases\" does not exist"), { code: "42P01" });
+  const db = fakeDb([["INSERT INTO releases", missing], ["FROM releases", missing]]);
+  await assert.rejects(service.list(db), { code: "TABLE_MISSING" });
+
+  const ok = fakeDb([
+    ["INSERT INTO releases", { rows: [] }],
+    ["FROM releases", { rows: [{ id: 1, title: "A" }] }],
+  ]);
+  const rows = await service.list(ok);
+  assert.deepEqual(rows, [{ id: 1, title: "A" }]);
+  assert.ok(ok.calls.some(([sql]) => sql.includes("INSERT INTO releases")), "deve reimportar após a falha");
+  assert.ok(ok.calls.some(([sql]) => sql.includes("deleted_at IS NULL")));
+  service._resetSyncForTests();
+});
+
+test("criação valida título, descrição e URL da imagem", async () => {
+  await assert.rejects(service.create({ title: "", description: "d" }, 1, fakeDb([])), { code: "INVALID_TITLE" });
+  await assert.rejects(service.create({ title: "t", description: " " }, 1, fakeDb([])), { code: "INVALID_DESCRIPTION" });
+  await assert.rejects(
+    service.create({ title: "t", description: "d", image_url: "javascript:alert(1)" }, 1, fakeDb([])),
+    { code: "INVALID_IMAGE" },
+  );
+
+  const db = fakeDb([
+    ["INSERT INTO releases", { rows: [{ id: 9 }] }],
+    ["FROM releases", { rows: [{ id: 9, source: "manual" }] }],
+  ]);
+  const out = await service.create({ title: "T", description: "D", image_url: "https://files.x/r.png" }, 3, db);
+  assert.equal(out.id, 9);
+  const insert = db.calls.find(([sql]) => sql.includes("INSERT INTO releases"));
+  assert.deepEqual(insert[1], ["T", "D", "https://files.x/r.png", [], null, 3]);
+});
+
+test("edição altera só os campos enviados e permite remover a foto", async () => {
+  const db = fakeDb([
+    ["UPDATE releases", { rows: [{ id: 4 }] }],
+    ["FROM releases", { rows: [{ id: 4 }] }],
+  ]);
+  await service.update(4, { image_url: null }, db);
+  const [sql, params] = db.calls.find(([s]) => s.includes("UPDATE releases"));
+  assert.match(sql, /SET image_url = \$1, updated_at = now\(\)/);
+  assert.deepEqual(params, [null, 4]);
+
+  await assert.rejects(service.update(4, {}, fakeDb([])), { code: "NOTHING_TO_UPDATE" });
+  await assert.rejects(
+    service.update(5, { title: "x" }, fakeDb([["UPDATE releases", { rows: [] }]])),
+    { code: "NOT_FOUND" },
+  );
+});
+
+test("exclusão é lógica (deleted_at) para a release automática não voltar", async () => {
+  const db = fakeDb([["UPDATE releases SET deleted_at", { rows: [{ id: 2 }] }]]);
+  await service.remove(2, db);
+  assert.equal(db.calls.length, 1);
+  await assert.rejects(service.remove(3, fakeDb([["UPDATE releases SET deleted_at", { rows: [] }]])), { code: "NOT_FOUND" });
+});

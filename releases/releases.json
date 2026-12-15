@@ -1,0 +1,31 @@
+[
+  {
+    "key": "2026-12-15-releases-admin",
+    "title": "Releases do sistema para administradores",
+    "description": "Nova seção \"Releases\" em Minha Conta → Configurações, visível só para administradores do sistema.\n\n- Lista as releases com o que foi implementado, da mais recente para a mais antiga.\n- Cada recurso desenvolvido gera uma release automática com título e descrição.\n- O admin pode criar, editar e excluir releases e adicionar uma foto a cada uma.",
+    "scopes": [
+      "api",
+      "portal"
+    ],
+    "released_at": "2026-12-15"
+  },
+  {
+    "key": "2026-12-15-falta-vira-credito",
+    "title": "Falta em agendamento pago online vira crédito do cliente",
+    "description": "Quando o cliente paga um agendamento online e não comparece, o valor pago (sem a taxa de serviço) vira crédito na loja por 30 dias.\n\n- \"Não compareceu\" só aparece depois do horário; dá para desfazer pelo detalhe da Agenda enquanto o crédito não foi usado.\n- O cliente recebe o link do crédito pelo WhatsApp e pode remarcar (paga só a diferença) ou pedir o dinheiro.\n- Se não usar no prazo, recebe o saldo de volta automaticamente, menos a retenção da loja.\n- A loja define a retenção (0% a 50%) em Informações da Empresa → Agenda de serviços e vê os créditos pelo ícone de carteira da Agenda.\n- No checkout, o cliente vê e aceita a política de falta.",
+    "scopes": [
+      "api",
+      "portal"
+    ],
+    "released_at": "2026-12-15"
+  },
+  {
+    "key": "2026-12-15-app-falta-vira-credito",
+    "title": "App: crédito por falta do cliente nos agendamentos",
+    "description": "O app agora acompanha o fluxo de falta em agendamentos pagos online.\n\n- \"Não compareceu\" aparece só depois do horário marcado. Ao marcar, o app mostra quanto do valor pago virou crédito do cliente.\n- No detalhe do agendamento aparece o crédito gerado (saldo, vencimento e quanto o cliente recebe se não usar) e o botão \"Desfazer falta\", enquanto o crédito não foi usado.\n- Nova tela \"Créditos de clientes\" (Mais → Créditos de clientes), com saldo, extrato, \"Devolver ao cliente agora\" (podendo reduzir a retenção) e \"Estender prazo\".\n- Em Configurações da loja → Falta do cliente, a loja escolhe quanto fica (de 0% a 50%) se o cliente faltar e não remarcar, e vê a prévia do texto mostrado ao cliente.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-15"
+  }
+]

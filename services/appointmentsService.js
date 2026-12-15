@@ -828,19 +828,37 @@ const createManualBooking = async (data) => {
 
 // ─── Não compareceu ──────────────────────────────────────────────────────────
 
-/** PATCH /orders/:id/no-show — cancela o pedido e marca o agendamento como no-show. */
-const markNoShow = async (orderId) => {
+/**
+ * PATCH /orders/:id/no-show — cancela o pedido e marca o agendamento como
+ * no-show. Só depois do horário marcado. Pago online → o valor vira crédito do
+ * cliente (customerCreditService) em vez do estorno integral; presencial só
+ * registra a falta.
+ */
+const markNoShow = async (orderId, { actor = "system", now = new Date() } = {}) => {
   await _ensureSchema();
   const appointment = (
-    await pool.query("SELECT status FROM appointments WHERE order_id = $1 ORDER BY id DESC LIMIT 1", [orderId])
+    await pool.query("SELECT status, starts_at FROM appointments WHERE order_id = $1 ORDER BY id DESC LIMIT 1", [orderId])
   ).rows[0];
   if (!appointment) throw _error(404, "Este pedido não tem agendamento.");
   if (!ACTIVE_STATUSES.includes(appointment.status)) {
     throw _error(409, "Este agendamento já foi encerrado.");
   }
+  if (new Date(appointment.starts_at).getTime() > new Date(now).getTime()) {
+    throw _error(409, "Só dá para marcar falta depois do horário do agendamento.", "NO_SHOW_TOO_EARLY");
+  }
   const ordersService = require("./ordersService");
-  const order = await ordersService.updateStatus(orderId, 6, NO_SHOW_REASON, { appointmentStatus: "no_show" });
+  const order = await ordersService.updateStatus(orderId, 6, NO_SHOW_REASON, { appointmentStatus: "no_show", actor });
   if (!order) throw _error(404, "Pedido não encontrado.");
+  const saved = await ordersService.find(orderId);
+  return saved && order.customer_credit ? { ...saved, customer_credit: order.customer_credit } : saved;
+};
+
+/** DELETE /orders/:id/no-show — desfaz a falta marcada por engano. */
+const undoNoShow = async (orderId, { userId = null } = {}) => {
+  await _ensureSchema();
+  const customerCreditService = require("./customerCreditService");
+  await customerCreditService.undoNoShow(orderId, userId);
+  const ordersService = require("./ordersService");
   return ordersService.find(orderId);
 };
 
@@ -952,6 +970,9 @@ const getOrderAppointment = async (orderId) => {
     client_history: history.rows,
     photos,
     photos_enabled: await tableExists("appointment_photos"),
+    // Crédito por falta: emitido por este pedido (no-show) e quanto ele usou.
+    no_show_credit: await require("./customerCreditService").forOriginOrder(row.order_id),
+    credit_used_cents: await require("./customerCreditService").usedByOrder(row.order_id),
   };
 };
 
@@ -1138,6 +1159,7 @@ module.exports = {
   professionalOptions,
   createManualBooking,
   markNoShow,
+  undoNoShow,
   reopenAppointment,
   addPhotoForStore,
   removePhotoForStore,

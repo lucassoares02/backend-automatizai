@@ -108,9 +108,21 @@ const noShow = async (req, res) => {
   const { id } = req.params;
   if (!_validId(id)) return res.status(400).json({ error: "Invalid ID" });
   try {
-    return res.status(200).json(await service.markNoShow(Number(id)));
+    const actor = req.user?.id ? `user:${req.user.id}` : "system";
+    return res.status(200).json(await service.markNoShow(Number(id), { actor }));
   } catch (error) {
     return _fail(res, error, "Failed to mark no-show");
+  }
+};
+
+// DELETE /orders/:id/no-show — desfaz a falta (crédito intacto)
+const undoNoShow = async (req, res) => {
+  const { id } = req.params;
+  if (!_validId(id)) return res.status(400).json({ error: "Invalid ID" });
+  try {
+    return res.status(200).json(await service.undoNoShow(Number(id), { userId: req.user?.id || null }));
+  } catch (error) {
+    return _fail(res, error, "Failed to undo no-show");
   }
 };
 
@@ -209,6 +221,7 @@ module.exports = {
   professionalOptions,
   findByOrder,
   noShow,
+  undoNoShow,
   reopen,
   addPhoto,
   removePhoto,

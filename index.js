@@ -23,6 +23,8 @@ const pagarmeReconciliationService = require("./services/pagarmeReconciliationSe
 const subscriptionReconciliationService = require("./services/subscriptionReconciliationService");
 const bookingHoldService = require("./services/bookingHoldService");
 const appointmentReminderService = require("./services/appointmentReminderService");
+const customerCreditJobService = require("./services/customerCreditJobService");
+const releasesService = require("./services/releasesService");
 
 // Só confie em cabeçalhos de proxy quando a infraestrutura foi declarada.
 // Exemplos: TRUST_PROXY=1 ou TRUST_PROXY=loopback.
@@ -120,7 +122,11 @@ app
     subscriptionReconciliationService.start();
     bookingHoldService.start();
     appointmentReminderService.start();
+    customerCreditJobService.start();
     storeScheduleService.start();
+    // Importa as releases novas de releases/releases.json (best-effort; sem a
+    // tabela só registra aviso e tenta de novo na primeira listagem).
+    releasesService.ensureSynced().catch((err) => console.warn(`[releases] Importação adiada: ${err.message}`));
   })
   .on("error", (err) => {
     console.error("❌ Server startup error:");
