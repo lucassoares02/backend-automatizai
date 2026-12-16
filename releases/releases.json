@@ -27,5 +27,53 @@
       "mobile"
     ],
     "released_at": "2026-12-15"
+  },
+  {
+    "key": "2026-12-15-app-importar-cardapio",
+    "title": "App: importar cardápio por PDF, fotos ou link",
+    "description": "Agora dá para importar o cardápio direto pelo app, como já era possível no painel.\n\n- No Cardápio, toque em ⋮ → \"Importar cardápio\" (ou no botão do cardápio vazio).\n- Envie um PDF, escolha fotos da galeria, fotografe as páginas do cardápio impresso ou informe um link (ou o código da loja no iFood).\n- Antes de salvar, confira o que foi lido: corrija nome, preço e descrição, renomeie ou retire categorias e desmarque o que não quer importar. Itens sem preço precisam ser corrigidos ou desmarcados.\n- Os dados vazios da loja (descrição, telefone, endereço, horários) podem ser preenchidos junto.\n- Em empresas de serviços, a opção aparece como \"Importar catálogo\".",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-15"
+  },
+  {
+    "key": "2026-12-15-pagina-download-app",
+    "title": "Página para baixar o app Android",
+    "description": "Agora existe uma página própria para baixar o app no celular: arbian.com.br/app.\n\n- Mostra o ícone, a versão atual, a data e o tamanho do arquivo.\n- Um botão baixa a versão mais recente do app para Android.\n- Traz o passo a passo de instalação para quem nunca instalou um APK.",
+    "scopes": [
+      "landing",
+      "mobile"
+    ],
+    "released_at": "2026-12-15"
+  },
+  {
+    "key": "2026-12-15-app-icone-notificacao",
+    "title": "App: notificações com o ícone do Arbian",
+    "description": "As notificações do app no Android agora mostram o \"Ar\" do Arbian na barra de status e na bandeja, no lugar do sino genérico, deixando claro de onde vem cada aviso.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-15"
+  },
+  {
+    "key": "2026-12-16-app-push-pedidos-mensagens",
+    "title": "App: avisos de pedido novo e mensagens mesmo com o app fechado",
+    "description": "O app Arbian agora avisa no celular quando chega um pedido novo (ou agendamento, em lojas de serviços) e quando o cliente manda mensagem no pedido, mesmo com o app fechado ou em segundo plano. Basta permitir as notificações; tocar no aviso abre o pedido.",
+    "scopes": [
+      "mobile",
+      "api"
+    ],
+    "released_at": "2026-12-16"
+  },
+  {
+    "key": "2026-12-16-app-conversa-pedido",
+    "title": "App: converse com o cliente pelo pedido",
+    "description": "Agora dá para ler e responder as mensagens que o cliente manda no pedido direto pelo app Arbian, em Pedido → Mensagens. Os pedidos com mensagem nova ganham um selo na lista e no detalhe, e tocar no aviso de mensagem abre a conversa direto.",
+    "scopes": [
+      "mobile",
+      "api"
+    ],
+    "released_at": "2026-12-16"
   }
 ]

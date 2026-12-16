@@ -136,3 +136,11 @@ test("exclusão é lógica (deleted_at) para a release automática não voltar",
   assert.equal(db.calls.length, 1);
   await assert.rejects(service.remove(3, fakeDb([["UPDATE releases SET deleted_at", { rows: [] }]])), { code: "NOT_FOUND" });
 });
+
+test("coluna faltando (tabela desatualizada) responde SCHEMA_OUTDATED, não erro genérico", async () => {
+  service._resetSyncForTests();
+  const noColumn = Object.assign(new Error('column r.deleted_at does not exist'), { code: "42703" });
+  const db = fakeDb([["INSERT INTO releases", { rows: [] }], ["FROM releases", noColumn]]);
+  await assert.rejects(service.list(db), { code: "SCHEMA_OUTDATED" });
+  service._resetSyncForTests();
+});

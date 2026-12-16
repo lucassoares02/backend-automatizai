@@ -1,4 +1,5 @@
 const svc = require("../services/orderMessagesService");
+const pushNotifications = require("../services/pushNotificationsService");
 
 const publicList = async (req, res) => {
   try {
@@ -32,6 +33,8 @@ const publicSend = async (req, res) => {
 
     const msg = await svc.sendCustomerMessage(orderId, companyId, sender_name || "Cliente", message);
     res.status(201).json(msg);
+    // Push para o app da loja (best-effort, depois de responder ao cliente).
+    pushNotifications.notifyOrderMessage(msg?.id).catch(() => {});
   } catch (err) {
     console.error("publicSend message:", err);
     res.status(500).json({ error: err.message });

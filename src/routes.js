@@ -59,6 +59,7 @@ const customerAccount = require("../controllers/customerAccountController");
 const reviews = require("../controllers/reviewsController");
 const subscriptions = require("../controllers/subscriptionsController");
 const merchantNotifications = require("../controllers/merchantNotificationsController");
+const pushTokens = require("../controllers/pushTokensController");
 const { customerAuth, optionalCustomerAuth } = require("./middlewares/customerAuth");
 
 // ─── Rate limiters ───────────────────────────────────────────────────────────
@@ -293,6 +294,10 @@ router.get("/clients/:id", authMiddleware, authorizeClient, clients.find);
 router.post("/clients", authMiddleware, authorizeCompanyBody(), clients.create);
 router.patch("/clients/:id", authMiddleware, authorizeClient, clients.update);
 router.delete("/clients/:id", authMiddleware, authorizeClient, clients.remove);
+
+// push (app mobile / Firebase): aparelho da empresa ativa
+router.post("/push-tokens", authMiddleware, authorizeCompanyBody(), pushTokens.register);
+router.post("/push-tokens/unregister", publicLimiter, pushTokens.unregister);
 
 // order messages (admin)
 router.get("/orders/:orderId/messages", authMiddleware, authorizeOrderByOrderId, orderMessages.adminList);

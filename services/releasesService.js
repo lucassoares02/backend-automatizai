@@ -23,8 +23,15 @@ const KEY_RE = /^[a-z0-9][a-z0-9._-]{2,119}$/;
 
 const _error = (code, message) => Object.assign(new Error(message), { code });
 
-const _missingTable = (error) =>
-  error?.code === "42P01" ? _error("TABLE_MISSING", "Tabela releases ainda não criada no banco") : error;
+// 42P01 = tabela inexistente; 42703 = coluna inexistente (tabela criada com uma
+// versão antiga do DB_CHANGES_NEEDED.md, ex.: sem deleted_at).
+const _missingTable = (error) => {
+  if (error?.code === "42P01") return _error("TABLE_MISSING", "Tabela releases ainda não criada no banco");
+  if (error?.code === "42703") {
+    return _error("SCHEMA_OUTDATED", "Tabela releases desatualizada no banco (veja DB_CHANGES_NEEDED.md)");
+  }
+  return error;
+};
 
 const _text = (value) => (typeof value === "string" ? value.trim() : "");
 
@@ -167,7 +174,7 @@ const list = async (db = pool) => {
   try {
     await ensureSynced(db);
   } catch (error) {
-    if (error.code === "TABLE_MISSING") throw error;
+    if (error.code === "TABLE_MISSING" || error.code === "SCHEMA_OUTDATED") throw error;
     // Falha de leitura do manifesto não impede listar o que já está no banco.
     console.error("[releases] Falha ao importar releases.json:", error.message);
   }

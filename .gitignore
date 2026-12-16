@@ -2,3 +2,5 @@
 node_modules/
 dist/
 tables/
+# Firebase: credencial da conta de serviço (push)
+*firebase*service*account*.json

@@ -3,6 +3,7 @@ const { n8nUrlWebhook } = require("./evolutionService");
 const orderStatusNotificationService = require("./orderStatusNotificationService");
 const { tableExists } = require("../helpers/schema");
 const slots = require("../helpers/bookingSlots");
+const pushNotifications = require("./pushNotificationsService");
 
 const WEBHOOK_PATH = "automatic-update-order";
 const NEW_ORDER_WEBHOOK_PATH = "arbian-avisos";
@@ -162,6 +163,8 @@ const _findAwaitingOrderPayload = async (orderId) => {
  * no n8n jamais reverta a criação do pedido ou a confirmação do pagamento.
  */
 const notifyAwaitingOrder = async (orderId) => {
+  // Push no app da loja (FCM) em paralelo ao webhook; best-effort e idempotente.
+  pushNotifications.notifyNewOrder(orderId).catch(() => {});
   try {
     if (!Number.isInteger(Number(orderId)) || Number(orderId) <= 0) return;
 

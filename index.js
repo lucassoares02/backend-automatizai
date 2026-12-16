@@ -17,6 +17,7 @@ const swagger = require("./src/swagger");
 const watchdogService = require("./services/watchdogService");
 const cartAbandonmentService = require("./services/cartAbandonmentService");
 const storeScheduleService = require("./services/storeScheduleService");
+const pushNotificationsService = require("./services/pushNotificationsService");
 const campaignSchedulerService = require("./services/campaignSchedulerService");
 const messageQueueService = require("./services/messageQueueService");
 const pagarmeReconciliationService = require("./services/pagarmeReconciliationService");
@@ -124,6 +125,7 @@ app
     appointmentReminderService.start();
     customerCreditJobService.start();
     storeScheduleService.start();
+    pushNotificationsService.start();
     // Importa as releases novas de releases/releases.json (best-effort; sem a
     // tabela só registra aviso e tenta de novo na primeira listagem).
     releasesService.ensureSynced().catch((err) => console.warn(`[releases] Importação adiada: ${err.message}`));

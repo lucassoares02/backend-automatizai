@@ -23,6 +23,7 @@ const STATUS_BY_CODE = {
   NOTHING_TO_UPDATE: 400,
   NOT_FOUND: 404,
   TABLE_MISSING: 503,
+  SCHEMA_OUTDATED: 503,
 };
 
 const _parseId = (value) => (typeof value === "string" && /^\d+$/.test(value) ? Number(value) : null);

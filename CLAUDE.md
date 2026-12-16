@@ -46,7 +46,7 @@ api/
   `GET /companies` (auth), `PATCH /companies` (auth), `GET /companies/:company` (auth), `GET /providers/city/:company` (auth)
 - Account: `GET /account` (auth), `PATCH /account` (auth)
 - Admin lojas (só admin do sistema por JWT, `requireSystemAdminUser`): `GET /admin/stores`, `GET|POST /admin/stores/:companyId/users` (POST `{ email }` vincula usuário já cadastrado em `user_companies`, relation_type 0; 404 e-mail inexistente, 409 já vinculado), `DELETE /admin/stores/:companyId/users/:userId`, `DELETE /admin/stores/:companyId` (body `{ confirm_name }` = nome exato da loja; exclui a loja e tudo dela numa transação, como `DELETE_COMPANIES.sql`, + usuários exclusivos; depois cancela assinaturas Pagar.me e apaga instância Evolution/workflow n8n em best-effort)
-- Admin releases (só admin do sistema por JWT, `requireSystemAdminUser`): `GET|POST /admin/releases`, `PATCH|DELETE /admin/releases/:id` (exclusão lógica, `deleted_at`), `POST /admin/releases/upload-image` (multipart `image` → MinIO `releases/`). Releases automáticas vêm de `releases/releases.json` (importadas por `key`, sem sobrescrever; ver `releases/README.md`); 503 `TABLE_MISSING` enquanto a tabela não existir
+- Admin releases (só admin do sistema por JWT, `requireSystemAdminUser`): `GET|POST /admin/releases`, `PATCH|DELETE /admin/releases/:id` (exclusão lógica, `deleted_at`), `POST /admin/releases/upload-image` (multipart `image` → MinIO `releases/`). Releases automáticas vêm de `releases/releases.json` (importadas por `key`, sem sobrescrever; ver `releases/README.md`); 503 `TABLE_MISSING` sem a tabela e `SCHEMA_OUTDATED` se faltar coluna (ex.: `deleted_at`)
 - Company opening hours (CRUD)
 - Menu categories (CRUD)
 - Menu items (CRUD + `GET /menu_items/company/:id`)
@@ -56,6 +56,7 @@ api/
 - Connections:
   `GET /connections/all/:company`, `GET /connections/:id`, `POST /connections`, `PATCH /connections/:id`, `DELETE /connections/:id/:instance`, `POST /search-address`
 - Leituras de cardápio, horários, pagamentos, informações e empresa exigem login e vínculo com a empresa; listagens globais são só de admin do sistema. O cardápio público usa `/public/*`.
+- Push do app mobile (FCM): `POST /push-tokens` (auth + vínculo; `{ company_id, token, platform }`, upsert por token) e `POST /push-tokens/unregister` (`{ token }`, sem login, usado no logout). Envio em `services/pushNotificationsService.js` (novo pedido via `notifyAwaitingOrder`, mensagem do cliente via `publicSend`, + varredura a cada 20s para pedidos gravados fora da API), idempotente por `push_notification_events`. Credencial em `FIREBASE_SERVICE_ACCOUNT_JSON`/`_PATH`; sem ela fica desligado. Contrato do payload em `mobile/lib/core/push/push_message.dart`
 - Additional info:
   `GET /additional_info/company/:id`, `GET /additional_info/:id`, `POST /additional_info`, `PATCH /additional_info/:id`, `DELETE /additional_info/:id`
 
