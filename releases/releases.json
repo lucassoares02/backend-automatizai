@@ -85,5 +85,23 @@
       "landing"
     ],
     "released_at": "2026-12-16"
+  },
+  {
+    "key": "2026-12-16-icone-instalar-web",
+    "title": "Ícone da Arbian ao instalar o site no celular",
+    "description": "Ao instalar o painel ou o cardápio digital pelo navegador (\"Adicionar à tela inicial\"), o aviso de instalação e o atalho criado agora mostram o ícone laranja da Arbian, no lugar do ícone genérico que aparecia antes.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-16"
+  },
+  {
+    "key": "2026-12-16-botao-continuar-identificacao",
+    "title": "Tela de dados do cliente mais clara no cardápio",
+    "description": "Na tela em que o cliente informa o telefone ao fazer o pedido, o botão \"Continuar\" só aparece depois que o nome estiver preenchido. Quem já tem cadastro segue direto, sem ver um botão desnecessário enquanto o telefone é verificado.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-16"
   }
 ]
