@@ -75,5 +75,15 @@
       "api"
     ],
     "released_at": "2026-12-16"
+  },
+  {
+    "key": "2026-12-16-app-download-data-hora",
+    "title": "Página do app mostra quando o APK foi atualizado",
+    "description": "A página de download do app (arbian.com.br/app) agora mostra a data e a hora da última versão publicada do APK, atualizadas automaticamente a cada novo deploy do app.",
+    "scopes": [
+      "mobile",
+      "landing"
+    ],
+    "released_at": "2026-12-16"
   }
 ]

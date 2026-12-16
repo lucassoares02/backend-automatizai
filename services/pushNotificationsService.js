@@ -185,7 +185,7 @@ const _truncate = (text, max) => {
 /** Título/corpo do aviso de pedido novo (exportado para testes). */
 const describeOrder = (row) => {
   const label = row.tag ? String(row.tag) : `#${row.id}`;
-  if (row.business_segment === "services") {
+  if (String(row.business_segment || "").trim().toLowerCase() === "servicos") {
     const when = row.starts_at ? _dateTime(row.starts_at) : null;
     const body = [row.client_name, when].filter(Boolean).join(" · ");
     return {

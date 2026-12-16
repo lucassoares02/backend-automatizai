@@ -17,7 +17,7 @@ const ORDER_ROW = {
   delivery_type: true,
   scheduled_for: null,
   client_name: "Ana",
-  business_segment: "food",
+  business_segment: "alimentacao",
   appointment_id: null,
   starts_at: null,
 };
@@ -106,7 +106,7 @@ test("token inválido é removido; aviso de serviço vira new_appointment", asyn
     tokens: [{ token: "dead" }, { token: "live" }],
     order: {
       ...ORDER_ROW,
-      business_segment: "services",
+      business_segment: "servicos",
       appointment_id: 88,
       starts_at: "2026-12-16T17:30:00Z",
     },
@@ -117,7 +117,7 @@ test("token inválido é removido; aviso de serviço vira new_appointment", asyn
 
   const text = push.describeOrder({
     ...ORDER_ROW,
-    business_segment: "services",
+    business_segment: "servicos",
     appointment_id: 88,
     starts_at: "2026-12-16T17:30:00Z",
   });
