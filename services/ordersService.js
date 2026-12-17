@@ -256,6 +256,14 @@ const ONLINE_METHODS = ["pix", "card"];
 const ONLINE_METHOD_LABEL = { pix: "Pix", card: "Cartão de crédito" };
 const _onlineServiceFee = () =>
   Number(Number(process.env.PUBLIC_SERVICE_FEE_AMOUNT ?? 1.49).toFixed(2));
+// Taxa informada ao comerciante quando o "Novo pedido" gera link de pagamento.
+const _paymentLinkFeePercent = () => {
+  const n = Number(process.env.PANEL_PAYMENT_LINK_FEE_PERCENT ?? 2);
+  return Number.isFinite(n) && n >= 0 ? n : 2;
+};
+
+// "Pagamento já efetuado" marcado no painel: aceita boolean ou string.
+const _isTruthy = (v) => v === true || v === 1 || ["true", "1", "on", "yes"].includes(String(v ?? "").toLowerCase());
 
 const getOnlinePaymentOptions = async (companyId) => {
   const r = await pool.query(
@@ -263,7 +271,7 @@ const getOnlinePaymentOptions = async (companyId) => {
     [Number(companyId)],
   );
   const company = r.rows[0];
-  const disabled = { enabled: false, pix: false, card: false, service_fee: 0 };
+  const disabled = { enabled: false, pix: false, card: false, service_fee: 0, link_fee_percent: 0 };
   if (!company) return disabled;
   let enabled = company.pagarme_charges_enabled === true;
   if (!enabled && company.pagarme_recipient_id) {
@@ -281,17 +289,21 @@ const getOnlinePaymentOptions = async (companyId) => {
     pix: accepted.pix === true,
     card: accepted.card === true,
     service_fee: _onlineServiceFee(),
+    link_fee_percent: _paymentLinkFeePercent(),
   };
 };
 
 // Valida o sub-método online pedido pelo painel. Sem pedido de online devolve
 // null (pedido presencial, comportamento anterior — o n8n também usa esta rota).
-const _resolvePanelOnlineMethod = async (companyId, requested) => {
+// Com `alreadyPaid` o pedido só é registrado (sem link/cobrança), então não
+// depende do recebedor Pagar.me — só o sub-método precisa ser válido.
+const _resolvePanelOnlineMethod = async (companyId, requested, { alreadyPaid = false } = {}) => {
   if (requested === undefined || requested === null || requested === "") return null;
   const method = String(requested).trim().toLowerCase();
   if (!ONLINE_METHODS.includes(method)) {
     throw Object.assign(new Error("Forma de pagamento online inválida. Use Pix ou cartão."), { status: 400 });
   }
+  if (alreadyPaid) return method;
   const options = await getOnlinePaymentOptions(companyId);
   if (!options.enabled) {
     throw Object.assign(
@@ -311,10 +323,13 @@ const _resolvePanelOnlineMethod = async (companyId, requested) => {
 const create = async (data) => {
   const { company_id, notes, items, delivery_address, scheduled_for } = data;
   const client_id = Number(data.client_id);
+  // "Pagamento já efetuado": o comerciante já recebeu (qualquer forma). O pedido
+  // é só registrado como pago — sem link de pagamento nem taxa de serviço.
+  const alreadyPaid = _isTruthy(data.already_paid);
   // Pagamento online (Pagar.me): o pedido nasce em "Pagamento Pendente" (10) e o
   // cliente paga pelo link de acompanhamento (/pedido/:uuid). Sem forma presencial.
-  const onlineMethod = await _resolvePanelOnlineMethod(company_id, data.online_payment_method);
-  const payment_provider = onlineMethod ? "pagarme" : null;
+  const onlineMethod = await _resolvePanelOnlineMethod(company_id, data.online_payment_method, { alreadyPaid });
+  const payment_provider = onlineMethod && !alreadyPaid ? "pagarme" : null;
   const payment_method_id = onlineMethod ? null : _toId(data.payment_method_id);
 
   // delivery_type é BOOLEAN no DB (TRUE = entrega, FALSE = retirada).
@@ -398,6 +413,14 @@ const create = async (data) => {
     if (payment_provider) {
       columns.push("payment_provider", "service_fee", "online_payment_method");
       values.push(payment_provider, service_fee, onlineMethod);
+    } else if (onlineMethod) {
+      // Pix/cartão recebido fora da plataforma: guarda a forma só para exibição.
+      columns.push("online_payment_method");
+      values.push(onlineMethod);
+    }
+    if (alreadyPaid) {
+      columns.push("payment_status");
+      values.push("paid");
     }
     if (hasCouponCols) {
       columns.push("coupon_id", "coupon_discount");

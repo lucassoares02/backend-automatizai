@@ -231,5 +231,16 @@
       "mobile"
     ],
     "released_at": "2026-12-17"
+  },
+  {
+    "key": "2026-12-17-novo-pedido-pagamento-entrega-ja-pago",
+    "title": "Novo pedido: pagamento na entrega e pedido já pago",
+    "description": "Ao criar um pedido pelo painel ou pelo app, as formas de pagamento na entrega voltam a aparecer junto com o Pix e o cartão online. Em qualquer forma você pode marcar \"Pagamento já efetuado\": o pedido é apenas registrado como pago, sem gerar link. Sem essa marcação, o Pix ou cartão online gera um link de pagamento para o cliente (com taxa de 2%), e o aviso aparece na própria tela.",
+    "scopes": [
+      "portal",
+      "mobile",
+      "api"
+    ],
+    "released_at": "2026-12-17"
   }
 ]

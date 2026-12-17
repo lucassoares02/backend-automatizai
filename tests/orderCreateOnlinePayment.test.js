@@ -84,11 +84,11 @@ test.beforeEach(() => {
 });
 
 test("opções online refletem recebedor habilitado e formas aceitas", async () => {
-  assert.deepEqual(await service.getOnlinePaymentOptions(COMPANY), { enabled: true, pix: true, card: true, service_fee: 1.49 });
+  assert.deepEqual(await service.getOnlinePaymentOptions(COMPANY), { enabled: true, pix: true, card: true, service_fee: 1.49, link_fee_percent: 2 });
   accepted = { pix: true, card: false };
-  assert.deepEqual(await service.getOnlinePaymentOptions(COMPANY), { enabled: true, pix: true, card: false, service_fee: 1.49 });
+  assert.deepEqual(await service.getOnlinePaymentOptions(COMPANY), { enabled: true, pix: true, card: false, service_fee: 1.49, link_fee_percent: 2 });
   company = { pagarme_recipient_id: null, pagarme_charges_enabled: false };
-  assert.deepEqual(await service.getOnlinePaymentOptions(COMPANY), { enabled: false, pix: false, card: false, service_fee: 0 });
+  assert.deepEqual(await service.getOnlinePaymentOptions(COMPANY), { enabled: false, pix: false, card: false, service_fee: 0, link_fee_percent: 0 });
 });
 
 test("pedido online nasce pendente, sem forma presencial e com taxa de serviço", async () => {
@@ -127,4 +127,31 @@ test("online sem recebedor habilitado é recusado", async () => {
 
 test("sub-método inválido é recusado", async () => {
   await assert.rejects(service.create(body({ online_payment_method: "boleto" })), (e) => e.status === 400);
+});
+
+test("online já pago só registra: sem link, sem taxa e já em Aguardando", async () => {
+  company = { pagarme_recipient_id: null, pagarme_charges_enabled: false };
+  await service.create(body({ online_payment_method: "card", already_paid: true }));
+  const row = inserts[0];
+  assert.equal(row.status, 1);
+  assert.equal(row.payment_provider, undefined);
+  assert.equal(row.service_fee, undefined);
+  assert.equal(row.online_payment_method, "card");
+  assert.equal(row.payment_method_id, null);
+  assert.equal(row.payment_status, "paid");
+  assert.equal(row.total, 25);
+  assert.deepEqual(webhookCalls, [1]);
+});
+
+test("pagamento na entrega já pago fica marcado como pago", async () => {
+  await service.create(body({ already_paid: "true" }));
+  const row = inserts[0];
+  assert.equal(row.status, 1);
+  assert.equal(row.payment_method_id, PAYMENT);
+  assert.equal(row.payment_status, "paid");
+});
+
+test("pagamento na entrega sem marcar como pago mantém o status padrão", async () => {
+  await service.create(body({ already_paid: false }));
+  assert.equal(inserts[0].payment_status, undefined);
 });
