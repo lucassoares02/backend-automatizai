@@ -130,5 +130,23 @@
       "mobile"
     ],
     "released_at": "2026-12-17"
+  },
+  {
+    "key": "2026-12-17-landing-paginas-sitelinks",
+    "title": "Novas páginas no site: restaurantes, pet shop, preços, dúvidas e cadastro",
+    "description": "O site arbian.com.br ganhou páginas próprias para cada assunto, no mesmo visual da página inicial. Elas ajudam o Google a mostrar atalhos (sitelinks) abaixo do resultado da Arbian.\n- Restaurantes e delivery (/restaurantes/) e Pet shops (/pet-shop/)\n- Preços (/precos/), com um simulador de quanto o lojista deixa de pagar em comissão\n- Perguntas frequentes (/duvidas/), separadas por assunto\n- Cadastre-se ou faça login (/cadastro/) e a página do app (/app/), agora visível no Google\n- Menu e rodapé do site apontando para todas elas",
+    "scopes": [
+      "landing"
+    ],
+    "released_at": "2026-12-17"
+  },
+  {
+    "key": "2026-12-17-icones-portal-web",
+    "title": "Ícones do Portal carregando novamente",
+    "description": "Os ícones voltam a aparecer no Portal. O carregamento Web foi ajustado para evitar que uma falha no novo formato de compilação deixe a tela em branco.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-17"
   }
 ]
