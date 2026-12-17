@@ -103,5 +103,32 @@
       "portal"
     ],
     "released_at": "2026-12-16"
+  },
+  {
+    "key": "2026-12-16-carrinhos-abertos-mais-app",
+    "title": "Carrinhos abertos no menu Mais do app",
+    "description": "No aplicativo, \"Carrinhos abertos\" agora aparece na lista do menu Mais para todas as lojas, incluindo as de serviços. Assim você acompanha quem está navegando e quem saiu sem finalizar, como já acontece no painel.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-16"
+  },
+  {
+    "key": "2026-12-16-servicos-por-categoria-cardapio",
+    "title": "Serviços separados por categoria no cardápio",
+    "description": "No cardápio online, os serviços agora aparecem agrupados pelas categorias que você definiu no cadastro, como já acontece com os produtos. Uma barra com as categorias fica fixa no topo e rola para o lado quando há muitas opções; ao tocar numa categoria, o cliente vai direto até ela. Serviços sem categoria ficam em \"Outros serviços\".",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-16"
+  },
+  {
+    "key": "2026-12-17-novo-pedido-app",
+    "title": "Novo pedido direto pelo aplicativo",
+    "description": "Agora dá para lançar pedidos pelo app, no botão \"Novo pedido\" da tela de Pedidos, como já acontece no painel. Ideal para pedidos por telefone, WhatsApp ou no balcão.\n- Escolha o cliente pela busca ou cadastre um novo na hora\n- Adicione os produtos do cardápio com busca e filtro por categoria\n- Entrega (com endereço salvo ou novo e taxa) ou retirada, e agendamento opcional\n- Forma de pagamento e cupom de desconto, com o total atualizado na hora\n- Se a loja recebe online, o pedido sai com Pix ou cartão e o cliente paga pelo link do pedido",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-17"
   }
 ]
