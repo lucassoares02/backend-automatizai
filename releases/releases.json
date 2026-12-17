@@ -148,5 +148,88 @@
       "portal"
     ],
     "released_at": "2026-12-17"
+  },
+  {
+    "key": "2026-12-17-remove-ifood-negocio",
+    "title": "Aba iFood removida de Negócio",
+    "description": "A seção de integração com o iFood saiu de Negócio no Portal e no app. A importação de cardápio a partir do iFood continua disponível no Cardápio.",
+    "scopes": [
+      "portal",
+      "mobile"
+    ],
+    "released_at": "2026-12-17"
+  },
+  {
+    "key": "2026-12-17-cadastro-direto-loja",
+    "title": "Cadastro da loja logo após criar a conta",
+    "description": "Quem acabou de criar a conta não vê mais o aviso de \"nenhuma empresa vinculada\". No Portal, a conta sem loja vai direto para o cadastro da loja; no app, o Portal abre automaticamente para concluir o cadastro e, ao voltar, a loja já é carregada.",
+    "scopes": [
+      "portal",
+      "mobile"
+    ],
+    "released_at": "2026-12-17"
+  },
+  {
+    "key": "2026-12-17-cta-mobile-landing",
+    "title": "Botões da landing ajustados para celular",
+    "description": "O botão de criação de link fica inteiro na tela do celular, e o botão do WhatsApp exibe seu ícone com alinhamento adequado.",
+    "scopes": [
+      "landing"
+    ],
+    "released_at": "2026-12-17"
+  },
+  {
+    "key": "2026-12-17-cadastro-loja-app",
+    "title": "Cadastre sua loja pelo app",
+    "description": "Agora dá para cadastrar a loja direto no aplicativo, sem abrir o Portal. Depois de criar a conta, você escolhe o tipo de negócio (alimentação ou serviços), informa nome, WhatsApp, descrição e, se quiser, o logo. Ao concluir, a loja já fica pronta para uso no app.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-17"
+  },
+  {
+    "key": "2026-12-17-importar-cardapio-app-corrigido",
+    "title": "Importar cardápio volta a funcionar no app",
+    "description": "O botão \"Importar cardápio\" (ou \"Importar catálogo\") do aplicativo voltou a abrir a importação. Você pode enviar o cardápio em PDF, fotos ou link, conferir tudo antes de salvar e os itens já cadastrados continuam como estão.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-17"
+  },
+  {
+    "key": "2026-12-17-preco-item-app-em-reais",
+    "title": "Preço do item formatado em reais no app",
+    "description": "No cadastro e na edição de itens do cardápio pelo aplicativo, o campo de preço agora se formata em reais enquanto você digita (por exemplo, R$ 1.212,12). Basta digitar os números: os centavos se ajustam sozinhos.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-17"
+  },
+  {
+    "key": "2026-12-17-telefone-cliente-app-mascara",
+    "title": "Telefone do cliente formatado no app",
+    "description": "Ao cadastrar ou editar um cliente pelo aplicativo (inclusive no Novo pedido), o telefone agora se formata enquanto você digita, no padrão +55 (11) 9 9999-9999. Pode digitar ou colar o número com ou sem o 55: o app ajusta sozinho e avisa se faltar algum dígito.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-17"
+  },
+  {
+    "key": "2026-12-17-endereco-google-cep-pedido-app",
+    "title": "Busca de endereço e CEP formatado no novo pedido",
+    "description": "No cadastro de endereço do novo pedido, você pode buscar um endereço no Google e revisar ou corrigir os campos preenchidos. O CEP passa a ser formatado durante a digitação e é enviado normalizado ao salvar o endereço ou criar o pedido.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-17"
+  },
+  {
+    "key": "2026-12-17-lembrete-agendamento-app-corrigido",
+    "title": "Lembrete de agendamento volta a abrir no app",
+    "description": "Em Pedidos, nas lojas de serviços, o botão de sino \"Lembrete de agendamento\" voltou a abrir a configuração do lembrete enviado ao cliente. Você pode ligar ou desligar o envio, escolher a antecedência (horas ou dias) e editar a mensagem.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-17"
   }
 ]
