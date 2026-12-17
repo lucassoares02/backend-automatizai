@@ -242,5 +242,25 @@
       "api"
     ],
     "released_at": "2026-12-17"
+  },
+  {
+    "key": "2026-12-17-novo-pedido-complementos",
+    "title": "Novo pedido: complementos e adicionais",
+    "description": "Ao lançar um pedido pelo painel ou pelo app, produtos com complementos e adicionais agora abrem a escolha das opções (borda, tamanho, extras etc.), com as mesmas regras do cardápio: opções obrigatórias, limite de escolhas e quantidade. O valor dos adicionais entra no total e as opções aparecem no pedido, na impressão e para a cozinha. O mesmo produto com escolhas diferentes vira itens separados.",
+    "scopes": [
+      "portal",
+      "mobile",
+      "api"
+    ],
+    "released_at": "2026-12-17"
+  },
+  {
+    "key": "2026-12-17-novo-pedido-layout",
+    "title": "Novo pedido com visual renovado",
+    "description": "A janela de Novo pedido no painel ganhou o mesmo visual das demais janelas do sistema: cantos mais retos, cabeçalho e rodapé separados do conteúdo e os botões Cancelar e Confirmar pedido alinhados à direita.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-17"
   }
 ]

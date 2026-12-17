@@ -6,6 +6,7 @@ const bookingService = require("./bookingService");
 const pagarmeService = require("./pagarmeService");
 const customerCreditService = require("./customerCreditService");
 const pagarmeAcceptedMethodsService = require("./pagarmeAcceptedMethodsService");
+const productOptionsService = require("./productOptionsService");
 const { generateUniqueOrderTag } = require("../helpers/orderTag");
 const { columnExists, tableExists } = require("../helpers/schema");
 const { assertIdsBelongToCompany } = require("../helpers/tenantOwnership");
@@ -320,8 +321,40 @@ const _resolvePanelOnlineMethod = async (companyId, requested, { alreadyPaid = f
   return method;
 };
 
+// Complementos/adicionais escolhidos pelo comerciante no "Novo pedido".
+// Item com `options` (array, mesmo vazio) é validado pela mesma regra do fluxo
+// público (obrigatórios, mínimo/máximo, opções ativas do produto) e o preço dos
+// adicionais é resolvido no servidor: unit_price = base + adicionais. O preço
+// base é `base_unit_price` (ou `unit_price`, quando só a base é enviada).
+// Item sem `options` (ex.: n8n) mantém o comportamento antigo.
+const _resolvePanelItems = async (items) => {
+  const out = [];
+  for (const item of items) {
+    if (!Array.isArray(item.options) || !item.menu_item_id) {
+      out.push({ ...item, _options_snapshot: [] });
+      continue;
+    }
+    let result;
+    try {
+      result = await productOptionsService.validateSelections(_toId(item.menu_item_id), item.options);
+    } catch (err) {
+      throw Object.assign(new Error(err.message), { status: 400 });
+    }
+    const qty = Number(item.quantity ?? 1);
+    const base = Number(item.base_unit_price ?? item.unit_price ?? 0);
+    const unit = Number((base + result.extraTotalPerUnit).toFixed(2));
+    out.push({
+      ...item,
+      unit_price: unit,
+      subtotal: Number((unit * qty).toFixed(2)),
+      _options_snapshot: result.snapshot,
+    });
+  }
+  return out;
+};
+
 const create = async (data) => {
-  const { company_id, notes, items, delivery_address, scheduled_for } = data;
+  const { company_id, notes, delivery_address, scheduled_for } = data;
   const client_id = Number(data.client_id);
   // "Pagamento já efetuado": o comerciante já recebeu (qualquer forma). O pedido
   // é só registrado como pago — sem link de pagamento nem taxa de serviço.
@@ -346,7 +379,6 @@ const create = async (data) => {
   const delivery_fee = Number(data.delivery_fee ?? 0);
   const manualDiscount = Number(data.discount ?? 0);
   const couponCode = data.coupon_code ? String(data.coupon_code).trim() : null;
-  const subtotal = items.reduce((sum, i) => sum + Number(i.subtotal), 0);
   let scheduledFor = null;
   if (scheduled_for != null) {
     const parsed = new Date(scheduled_for);
@@ -361,7 +393,11 @@ const create = async (data) => {
 
   await assertIdsBelongToCompany("clients", [client_id], company_id, CLIENT_NOT_OWNED);
   await assertIdsBelongToCompany("payment_methods", [payment_method_id], company_id, "Forma de pagamento não pertence a esta empresa.");
-  await assertIdsBelongToCompany("menu_items", items.map((i) => _toId(i.menu_item_id)), company_id, "Produto não pertence a esta empresa.");
+  await assertIdsBelongToCompany("menu_items", data.items.map((i) => _toId(i.menu_item_id)), company_id, "Produto não pertence a esta empresa.");
+  // Só depois de confirmar que os produtos são da empresa (não expõe grupos de
+  // opções de outra loja nas mensagens de validação).
+  const items = await _resolvePanelItems(data.items);
+  const subtotal = items.reduce((sum, i) => sum + Number(i.subtotal), 0);
 
   const client = await pool.connect();
   try {
@@ -445,11 +481,29 @@ const create = async (data) => {
     }
 
     for (const item of items) {
-      await client.query(
+      const itemRes = await client.query(
         `INSERT INTO order_items (order_id, menu_item_id, item_name, quantity, item_price, subtotal)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
         [order.id, _toId(item.menu_item_id), item.name, item.quantity, item.unit_price, item.subtotal],
       );
+      const orderItemId = itemRes.rows[0]?.id;
+      for (const opt of item._options_snapshot) {
+        await client.query(
+          `INSERT INTO order_item_options
+             (order_item_id, menu_item_id, group_id, group_name, option_id, option_name, additional_price, quantity)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [
+            orderItemId,
+            _toId(item.menu_item_id),
+            opt.group_id ?? null,
+            opt.group_name,
+            opt.option_id ?? null,
+            opt.option_name,
+            Number(opt.additional_price ?? 0),
+            Math.max(1, Number(opt.quantity ?? 1)),
+          ],
+        );
+      }
     }
 
     if (payment_provider) {
