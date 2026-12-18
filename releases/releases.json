@@ -318,5 +318,23 @@
       "mobile"
     ],
     "released_at": "2026-12-18"
+  },
+  {
+    "key": "2026-12-18-app-loja-pronta-link-cardapio",
+    "title": "App: loja pronta para vender com o link do cardápio à mão",
+    "description": "Ao concluir as etapas para começar a vender, a tela inicial do app mostra que a loja já está pronta e traz o link do seu cardápio (ou catálogo, para serviços) com os botões Copiar link e Compartilhar, para enviar aos clientes no WhatsApp, no Instagram e onde quiser. O card pode ser fechado quando não precisar mais dele.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-18"
+  },
+  {
+    "key": "2026-12-18-app-formas-de-pagamento",
+    "title": "App: formas de pagamento na entrega e nova etapa para começar a vender",
+    "description": "Agora dá para ativar pelo app as formas de pagamento na entrega, na retirada ou no atendimento: Dinheiro, Vale Refeição e Transferência (em Configurações da loja → Formas de pagamento), além de ativar Pix e cartão online. A escolha das formas de pagamento também virou uma etapa obrigatória para começar a vender: sem nenhuma forma ativa o cliente não consegue finalizar o pedido, então o app pede para configurar antes de mostrar a loja como pronta.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-18"
   }
 ]
