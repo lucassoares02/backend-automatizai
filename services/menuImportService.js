@@ -1,8 +1,10 @@
 const pool = require("../db");
 
 const DEFAULT_WEBHOOK_URL = "https://n8n.arbian.com.br/webhook/cardapio-digital";
-// A extração é síncrona: uma chamada à IA por página, em sequência.
-const FETCH_TIMEOUT_MS = 10 * 60 * 1000;
+// A extração é síncrona no n8n: uma chamada à IA por página, em sequência. Um
+// cardápio grande passa de 10 minutos; o app acompanha por job, então o teto
+// pode ser folgado (MENU_IMPORT_TIMEOUT_MS sobrescreve; padrão 30 min).
+const FETCH_TIMEOUT_MS = Number(process.env.MENU_IMPORT_TIMEOUT_MS) > 0 ? Number(process.env.MENU_IMPORT_TIMEOUT_MS) : 30 * 60 * 1000;
 const PACKAGE_VERSION = "arbian-menu-import/2";
 
 // Basic Auth do webhook n8n (mesmas credenciais dos demais webhooks).

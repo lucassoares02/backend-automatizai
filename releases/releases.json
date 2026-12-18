@@ -262,5 +262,61 @@
       "portal"
     ],
     "released_at": "2026-12-17"
+  },
+  {
+    "key": "2026-12-18-app-notificacao-duplicada",
+    "title": "App: fim da notificação repetida ao abrir",
+    "description": "Quando um pedido ou agendamento chegava com o app fechado ou em segundo plano, ao abrir o app aparecia uma segunda notificação igual à que você já tinha recebido. Agora o aviso aparece uma vez só, e o pedido continua no sino da tela inicial.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-18"
+  },
+  {
+    "key": "2026-12-18-app-etapas-comecar-a-vender",
+    "title": "App: etapas para começar a vender na tela inicial",
+    "description": "Depois de cadastrar a loja, a tela inicial do app mostra um card com a próxima etapa que falta para começar a vender, no mesmo formato do card de pagamentos online. Um toque leva direto ao preenchimento e, ao concluir, o card passa para a etapa seguinte:\n- Dados da loja (nome, logo, cor da marca e banner)\n- Horários de funcionamento\n- Produtos (ou serviços)\n- Configuração de entrega (só para quem entrega)\n- WhatsApp: opcional, aparece por último com a opção \"Agora não\"\nConcluídas as etapas obrigatórias, o card avisa que a loja está pronta para vender. O app também ganhou a tela Configuração de entrega (raio, frete grátis, valor por km, taxa mínima, pedido mínimo e pedidos fora da área), em Configurações da loja.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-18"
+  },
+  {
+    "key": "2026-12-18-app-replicar-horarios",
+    "title": "App: replicar horários de funcionamento para outros dias",
+    "description": "Ao editar um dia em Horários de funcionamento, agora dá para aplicar o mesmo horário (ou o dia fechado) a outros dias de uma vez, sem digitar de novo. Use os atalhos \"Seg a Sex\", \"Fim de semana\" e \"Todos os dias\" ou escolha os dias um por um; o botão mostra em quantos dias o horário será salvo.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-18"
+  },
+  {
+    "key": "2026-12-18-importar-cardapio-sem-erro-de-tempo",
+    "title": "Importar cardápio: leituras demoradas não dão mais erro",
+    "description": "Cardápios grandes (PDF com muitas páginas ou várias fotos) podem levar vários minutos para serem lidos. Antes, depois de cerca de um minuto aparecia um erro mesmo com a leitura ainda em andamento. Agora o Portal e o app aguardam até a leitura terminar, mostram que ela continua em processamento (com os minutos decorridos) e só exibem erro se algo realmente falhar.",
+    "scopes": [
+      "portal",
+      "mobile",
+      "api"
+    ],
+    "released_at": "2026-12-18"
+  },
+  {
+    "key": "2026-12-18-app-etapas-voltam-para-home",
+    "title": "App: etapas para começar a vender ficaram mais rápidas",
+    "description": "Ao concluir uma etapa aberta pelo card da tela inicial (dados da loja, horários, produtos ou entrega), o app volta sozinho para a tela inicial já mostrando a próxima etapa. E o botão \"Ativar pagamentos online\" agora abre direto o formulário de cadastro, sem precisar tocar em outro botão.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-18"
+  },
+  {
+    "key": "2026-12-18-mobile-progresso-onboarding-logo",
+    "title": "App: progresso da configuração da loja na tela inicial",
+    "description": "O anel em volta do logo da loja na tela inicial agora mostra quanto da configuração obrigatória já foi concluída. O WhatsApp opcional não entra nessa porcentagem.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-18"
   }
 ]

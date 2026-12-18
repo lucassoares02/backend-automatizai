@@ -451,3 +451,70 @@ test("merchant_id inválido ou combinado com outra origem é recusado", async ()
     assert.equal(calls.length, 0);
   });
 });
+
+// ─── Leitura em segundo plano (async=true) ──────────────────────────────────
+
+const _flush = () => new Promise((resolve) => setImmediate(resolve));
+
+test("async=true responde 202 na hora e o job devolve o pacote quando o n8n termina", async () => {
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  await withFetch(() => pending, async () => {
+    const res = fakeRes();
+    await controller.importMenu({ body: { company_id: "7", url: "https://loja.com", async: "true" }, user: { id: 1 } }, res);
+    assert.equal(res.statusCode, 202);
+    assert.equal(res.body.job_status, "processing");
+    const jobId = res.body.job_id;
+    assert.ok(jobId);
+
+    // Enquanto o n8n não responde, a consulta segue "processing" (nunca erro).
+    const req = { params: { jobId }, userCompanies: [7], isSystemAdmin: false };
+    const waiting = fakeRes();
+    controller.getJob(req, waiting);
+    assert.equal(waiting.statusCode, 200);
+    assert.equal(waiting.body.job_status, "processing");
+
+    release(ok());
+    for (let i = 0; i < 5; i++) await _flush();
+
+    const done = fakeRes();
+    controller.getJob(req, done);
+    assert.equal(done.statusCode, 200);
+    assert.equal(done.body.job_status, "done");
+    assert.equal(done.body.success, true);
+    assert.equal(done.body.pack.company_id, 7);
+  });
+});
+
+test("job repassa a falha real do extrator com o mesmo status da rota síncrona", async () => {
+  await withFetch(() => new Response(JSON.stringify(pack({ review: { issues: [{ code: "EMPTY", message: "Sem itens." }] } })), { status: 422 }), async () => {
+    const res = fakeRes();
+    await controller.importMenu({ body: { company_id: "7", url: "https://loja.com", async: true } }, res);
+    for (let i = 0; i < 5; i++) await _flush();
+    const done = fakeRes();
+    controller.getJob({ params: { jobId: res.body.job_id }, userCompanies: [7] }, done);
+    assert.equal(done.statusCode, 422);
+    assert.equal(done.body.job_status, "done");
+    assert.equal(done.body.message, "Sem itens.");
+  });
+});
+
+test("job de outra empresa ou inexistente devolve 404", async () => {
+  await withFetch(ok, async () => {
+    const res = fakeRes();
+    await controller.importMenu({ body: { company_id: "7", url: "https://loja.com", async: "1" } }, res);
+    const other = fakeRes();
+    controller.getJob({ params: { jobId: res.body.job_id }, userCompanies: [8] }, other);
+    assert.equal(other.statusCode, 404);
+    assert.equal(other.body.error, "JOB_NOT_FOUND");
+    const missing = fakeRes();
+    controller.getJob({ params: { jobId: "nao-existe" }, userCompanies: [7] }, missing);
+    assert.equal(missing.statusCode, 404);
+  });
+});
+
+test("validação continua síncrona no modo async (400 sem criar job)", async () => {
+  const res = fakeRes();
+  await controller.importMenu({ body: { company_id: "7", url: "ftp://x", async: "true" } }, res);
+  assert.equal(res.statusCode, 400);
+});
