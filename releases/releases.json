@@ -313,7 +313,7 @@
   {
     "key": "2026-12-18-mobile-progresso-onboarding-logo",
     "title": "App: progresso da configuração da loja na tela inicial",
-    "description": "O anel em volta do logo da loja na tela inicial agora mostra quanto da configuração obrigatória já foi concluída. O WhatsApp opcional não entra nessa porcentagem.",
+    "description": "O anel em volta do logo da loja na tela inicial mostra quanto da configuração já foi concluída. O convite para pagamentos online aparece depois das etapas anteriores e também entra no percentual do anel. O WhatsApp opcional não altera o progresso.",
     "scopes": [
       "mobile"
     ],
@@ -336,5 +336,32 @@
       "mobile"
     ],
     "released_at": "2026-12-18"
+  },
+  {
+    "key": "2026-12-21-app-etapas-novo-visual",
+    "title": "App: novo visual das etapas para começar a vender",
+    "description": "O card de etapas da tela inicial do app ficou mais leve e compacto, com uma trilha que mostra as etapas já concluídas, a etapa atual e as que ainda faltam. A configuração das formas de pagamento passou a ser a última etapa e aparece marcada como essencial, em destaque, até ser concluída.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-21"
+  },
+  {
+    "key": "2026-12-21-app-tela-boas-vindas",
+    "title": "App: nova tela de boas-vindas",
+    "description": "Quem abre o app sem estar logado agora vê uma tela de boas-vindas em degradê laranja, com um carrossel dos principais benefícios (loja online, atendimento com IA no WhatsApp, pagamentos por Pix e cartão e gestão completa) e os botões \"Me cadastrar\" e \"Já possuo conta\". O login ganhou um botão para voltar a essa tela.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-21"
+  },
+  {
+    "key": "2026-12-21-portal-assinaturas",
+    "title": "Portal: gestão de assinaturas para todos os usuários",
+    "description": "A área Assinatura ficou disponível para todos os comerciantes e reúne o acesso aos planos e à lista de assinantes. O menu destaca o recurso como novo; no cardápio digital, clientes com assinatura veem os itens grátis em uma seção própria e identificados nos produtos. O checkout desses pedidos foi simplificado.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-21"
   }
 ]
