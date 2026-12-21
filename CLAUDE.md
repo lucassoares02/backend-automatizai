@@ -59,6 +59,7 @@ api/
 - Push do app mobile (FCM): `POST /push-tokens` (auth + vínculo; `{ company_id, token, platform }`, upsert por token) e `POST /push-tokens/unregister` (`{ token }`, sem login, usado no logout). Envio em `services/pushNotificationsService.js` (novo pedido via `notifyAwaitingOrder`, mensagem do cliente via `publicSend`, + varredura a cada 20s para pedidos gravados fora da API), idempotente por `push_notification_events`. Credencial em `FIREBASE_SERVICE_ACCOUNT_JSON`/`_PATH`; sem ela fica desligado. Contrato do payload em `mobile/lib/core/push/push_message.dart`
 - Additional info:
   `GET /additional_info/company/:id`, `GET /additional_info/:id`, `POST /additional_info`, `PATCH /additional_info/:id`, `DELETE /additional_info/:id`
+- Preview de link (Open Graph): `GET /og/index-html` (público, chamado pelo nginx em `/`, `/index.html` e rotas do portal) devolve o `index.og.html` do build com nome/descrição/`logo_og_url` da loja (escape HTML, cache 60 s em Redis/memória). `companies.logo_og_url` (JPEG 400x400 < 100 KB) é gerada por `services/logoOgService.js` ao salvar a empresa e por `tools/backfill-logo-og.js`. Deploy/nginx em `deploy/OG_PREVIEW.md`
 
 ## Convenções do código atual
 
@@ -99,6 +100,10 @@ MINIO_ENDPOINT=
 MINIO_ACCESS_KEY=
 MINIO_SECRET_KEY=
 MINIO_BUCKET=
+
+# Preview de link (Open Graph)
+PORTAL_WEB_DIR=   # pasta do build do portal com index.og.html (prod: /portal)
+REDIS_URL=        # opcional; sem ele o cache é em memória (prod: redis://redis:6379)
 ```
 
 ### Workflows do n8n

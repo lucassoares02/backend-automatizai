@@ -391,5 +391,15 @@
       "mobile"
     ],
     "released_at": "2026-12-21"
+  },
+  {
+    "key": "2026-12-21-preview-link-whatsapp",
+    "title": "Link da loja com nome, descrição e logo no WhatsApp",
+    "description": "Ao compartilhar o link do cardápio (loja.arbian.com.br ou o link de um produto) no WhatsApp e em outras redes, o preview passa a mostrar o nome, a descrição e a logo da loja, no lugar do genérico \"Arbian\".\n- A logo é preparada automaticamente em formato quadrado ao ser salva em Informações da Empresa.\n- Lojas sem logo, ou links que não são de uma loja, mostram a identidade do Arbian.",
+    "scopes": [
+      "api",
+      "portal"
+    ],
+    "released_at": "2026-12-21"
   }
 ]

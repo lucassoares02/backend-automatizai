@@ -60,6 +60,7 @@ const reviews = require("../controllers/reviewsController");
 const subscriptions = require("../controllers/subscriptionsController");
 const merchantNotifications = require("../controllers/merchantNotificationsController");
 const pushTokens = require("../controllers/pushTokensController");
+const ogPreview = require("../controllers/ogPreviewController");
 const { customerAuth, optionalCustomerAuth } = require("./middlewares/customerAuth");
 
 // ─── Rate limiters ───────────────────────────────────────────────────────────
@@ -511,6 +512,10 @@ router.patch("/purchase-goals/:id/status", authMiddleware, authorizeGoal, purcha
 router.patch("/purchase-goals/:id", authMiddleware, authorizeGoal, purchaseGoals.update);
 router.delete("/purchase-goals/:id", authMiddleware, authorizeGoal, purchaseGoals.remove);
 router.post("/public/purchase-goals/suggest", publicLimiter, purchaseGoals.publicSuggest);
+
+// Preview de link (Open Graph): index.html do portal com nome/descrição/logo da
+// loja. Chamado pelo nginx em `/`, `/index.html` e rotas do app (ver services/ogPreviewService.js).
+router.get("/og/index-html", publicLimiter, ogPreview.render);
 
 // public ordering (no auth) — FLUXO CRÍTICO DE PEDIDOS: mantido público.
 router.get("/public/restaurants", publicLimiter, publicCtrl.listRestaurants);

@@ -1,6 +1,7 @@
 const multer = require("multer");
 const service = require("../services/companiessssService");
 const minio = require("./minioController");
+const logoOg = require("../services/logoOgService");
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -52,6 +53,8 @@ const create = async (req, res) => {
   }
   try {
     const newItem = await service.create(companiessss);
+    // Versão 400x400 da logo para o preview de link (WhatsApp); não bloqueia a resposta.
+    logoOg.syncInBackground(newItem?.id);
     return res.status(201).json(newItem);
   } catch (error) {
     console.error("Error creating Companiessss:", error);
@@ -72,6 +75,8 @@ const update = async (req, res) => {
   try {
     const updated = await service.update({ ...companiessss, id: parseInt(id) });
     if (!updated) return res.status(404).json({ error: "Companiessss not found" });
+    // Logo nova (ou removida) → refaz a versão de preview de link em segundo plano.
+    logoOg.syncInBackground(updated.id);
     return res.status(200).json(updated);
   } catch (error) {
     console.error("Error updating Companiessss:", error);
