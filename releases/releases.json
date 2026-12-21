@@ -363,5 +363,33 @@
       "portal"
     ],
     "released_at": "2026-12-21"
+  },
+  {
+    "key": "2026-12-21-assinaturas-gestao-planos",
+    "title": "Assinaturas: crie e gerencie seus planos na própria tela",
+    "description": "Agora você cria, edita, ativa/desativa e exclui seus planos de assinatura direto na tela Assinatura, e escolhe ali os produtos ou serviços incluídos em cada plano. Cada plano mostra quantos clientes assinam e leva à lista dos assinantes dele. As assinaturas não aparecem mais na tela de Produtos. Planos com assinantes em aberto não podem ser excluídos — desative para parar novas vendas.",
+    "scopes": [
+      "portal",
+      "api"
+    ],
+    "released_at": "2026-12-21"
+  },
+  {
+    "key": "2026-12-21-checkout-assinatura-sem-pagamento",
+    "title": "Pedido da assinatura sem custo: checkout mais simples",
+    "description": "Quando o cliente monta a sacola só com itens incluídos na assinatura e o pedido fica sem custo, o finalizar pedido do cardápio não pede mais forma de pagamento nem cupom. Aparecem apenas a entrega ou retirada, o agendamento (se a loja oferecer), o objetivo de compra e o resumo do pedido. Se houver frete ou outro valor a pagar, a forma de pagamento volta a aparecer normalmente.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-21"
+  },
+  {
+    "key": "2026-12-21-app-etapa-endereco",
+    "title": "App: endereço da loja nas etapas para começar a vender",
+    "description": "No app, as etapas da tela inicial agora pedem o endereço da loja logo depois dos dados da empresa, como no Portal. O cartão leva direto para o endereço, onde o CEP passa a ser obrigatório, e volta sozinho para a tela inicial ao salvar. A etapa fica concluída quando a loja tem rua, cidade e CEP informados.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-21"
   }
 ]

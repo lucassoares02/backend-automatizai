@@ -11,6 +11,7 @@ const pagarmeService = require("./pagarmeService");
 const { assertIdsBelongToCompany } = require("../helpers/tenantOwnership");
 const { normalizeServiceFields, normalizeImageUrls, normalizeIdList } = require("../helpers/serviceItem");
 const { SUBSCRIPTION_COLUMNS, hasSubscriptionPayload, normalizeSubscriptionFields } = require("../helpers/subscriptionItem");
+const { OPEN_STATUSES: OPEN_SUBSCRIPTION_STATUSES } = require("../helpers/subscriptionBilling");
 
 // Normaliza a lista de selos (restrições alimentares) do produto: só strings,
 // trim, sem vazios nem duplicatas (case-insensitive). Retorna null quando vazia
@@ -556,6 +557,21 @@ const update = async (data, { allowSubscriptions = false } = {}) => {
 };
 
 const remove = async (id) => {
+  // Plano de assinatura com assinantes em aberto não pode sumir: a cobrança
+  // continua. O comerciante desativa (para novas vendas) ou cancela antes.
+  if (await tableExists("customer_subscriptions")) {
+    const open = await pool.query(
+      "SELECT COUNT(*)::int AS total FROM customer_subscriptions WHERE menu_item_id = $1 AND status = ANY($2::text[])",
+      [id, OPEN_SUBSCRIPTION_STATUSES],
+    );
+    const total = open.rows[0]?.total || 0;
+    if (total > 0) {
+      throw Object.assign(
+        new Error(`Esta assinatura tem ${total} assinante(s) em aberto. Desative-a para parar novas vendas ou cancele as assinaturas antes de excluir.`),
+        { status: 409, code: "subscription_has_open_subscribers" },
+      );
+    }
+  }
   // Soft delete: o produto pode ter pedidos (FK em order_items), então não pode
   // ser apagado. Marca deleted_at — some do catálogo e do cardápio, mas continua
   // disponível para histórico/relatórios. Idempotente (só marca se ainda ativo).

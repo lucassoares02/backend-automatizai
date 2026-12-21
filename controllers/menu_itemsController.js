@@ -116,6 +116,9 @@ const remove = async (req, res) => {
     if (!deleted) return res.status(404).json({ error: "MenuItems not found" });
     return res.status(200).json({ message: "MenuItems deleted", data: deleted });
   } catch (error) {
+    if (error.status === 409) {
+      return res.status(409).json({ error: error.message, message: error.message, code: error.code });
+    }
     console.error("Error deleting MenuItems:", error);
     return res.status(500).json({ error: "Failed to delete MenuItems" });
   }

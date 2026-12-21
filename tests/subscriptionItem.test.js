@@ -228,3 +228,41 @@ test("loja sem Pix e cartão na Pagar.me não duplica item de assinatura", async
     assert.equal(writes.length, 0);
   });
 });
+
+// Exclusão de plano: com assinantes em aberto a API recusa (a cobrança segue).
+const withRemoveDb = async (openTotal, fn) => {
+  const calls = [];
+  const original = pool.query;
+  pool.query = async (sql, params = []) => {
+    calls.push({ sql, params });
+    if (sql.includes("to_regclass")) return { rows: [{ name: "x" }] };
+    if (sql.includes("FROM customer_subscriptions")) return { rows: [{ total: openTotal }] };
+    if (sql.includes("UPDATE menu_items SET deleted_at")) return { rows: [{ id: params[0] }] };
+    return { rows: [] };
+  };
+  try {
+    await fn(calls);
+  } finally {
+    pool.query = original;
+  }
+};
+
+test("plano com assinantes em aberto não pode ser excluído", async () => {
+  await withRemoveDb(2, async (calls) => {
+    await assert.rejects(
+      menuItemsService.remove(ITEM),
+      (e) => e.status === 409 && e.code === "subscription_has_open_subscribers" && /2 assinante/.test(e.message),
+    );
+    assert.ok(!calls.some((c) => c.sql.includes("deleted_at = NOW()")));
+    const count = calls.find((c) => c.sql.includes("FROM customer_subscriptions"));
+    assert.deepEqual(count.params[1], ["pending", "active", "paused"]);
+  });
+});
+
+test("plano sem assinantes em aberto é excluído (soft delete)", async () => {
+  await withRemoveDb(0, async (calls) => {
+    const removed = await menuItemsService.remove(ITEM);
+    assert.equal(removed.id, ITEM);
+    assert.ok(calls.some((c) => c.sql.includes("deleted_at = NOW()")));
+  });
+});
