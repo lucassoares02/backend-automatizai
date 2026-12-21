@@ -401,5 +401,14 @@
       "portal"
     ],
     "released_at": "2026-12-21"
+  },
+  {
+    "key": "2026-12-21-home-app-operacao-aguardando-pendente",
+    "title": "Home do app: Operação mostra Aguardando, Pendente e Concluídos",
+    "description": "Na Home do aplicativo, a seção Operação agora separa os pedidos em Aguardando (ainda sem aceite), Pendente (aceitos e ainda em andamento) e Concluídos. A taxa de cancelamento continua ao lado do título.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-21"
   }
 ]
