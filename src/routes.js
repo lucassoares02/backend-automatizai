@@ -272,12 +272,15 @@ router.delete("/admin/stores/:companyId", authMiddleware, requireSystemAdminUser
 // Somente admin do sistema (usuário, não API Key): cadastro de todos os usuários
 // ativos com as empresas vinculadas (somente leitura).
 router.get("/admin/users", authMiddleware, requireSystemAdminUser, adminStores.listActiveUsers);
+// Exclui só a conta do usuário; empresas e dados delas permanecem.
+router.delete("/admin/users/:userId", authMiddleware, requireSystemAdminUser, adminStores.deleteUser);
 // Somente admin do sistema (usuário, não API Key): releases do sistema (o que foi
 // implementado). As automáticas vêm de api/releases/releases.json.
 router.get("/admin/releases", authMiddleware, requireSystemAdminUser, releases.list);
 router.post("/admin/releases", authMiddleware, requireSystemAdminUser, releases.create);
 router.post("/admin/releases/upload-image", authMiddleware, requireSystemAdminUser, releases.upload.single("image"), releases.uploadImage);
 router.patch("/admin/releases/:id", authMiddleware, requireSystemAdminUser, releases.update);
+router.post("/admin/releases/:id/send-to-customers", authMiddleware, requireSystemAdminUser, releases.sendToCustomers);
 router.delete("/admin/releases/:id", authMiddleware, requireSystemAdminUser, releases.remove);
 router.post("/search-address", authMiddleware, connections.searchAddress);
 

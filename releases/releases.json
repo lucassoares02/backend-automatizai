@@ -410,5 +410,55 @@
       "mobile"
     ],
     "released_at": "2026-12-21"
+  },
+  {
+    "key": "2026-12-22-envio-release-clientes",
+    "title": "Envie avisos de novidades aos clientes",
+    "description": "Na seção Releases do perfil, administradores podem enviar uma novidade aos clientes pelo fluxo de avisos. O envio inclui título, descrição, áreas, data e a imagem da release quando houver.",
+    "scopes": [
+      "api",
+      "portal",
+      "n8n"
+    ],
+    "released_at": "2026-12-22"
+  },
+  {
+    "key": "2026-12-22-excluir-conta-usuario-ativo",
+    "title": "Exclua a conta de um usuário sem afetar a empresa",
+    "description": "Em Configurações → Usuários ativos, o detalhe do usuário agora tem a opção Excluir conta. Para confirmar, digite o e-mail do usuário. A conta e o acesso são removidos, mas as empresas e todos os dados delas (pedidos, clientes, cardápio etc.) continuam intactos. Contas de admin do sistema não podem ser excluídas por aqui.",
+    "scopes": [
+      "api",
+      "portal"
+    ],
+    "released_at": "2026-12-22"
+  },
+  {
+    "key": "2026-12-22-fotos-importacao-cardapio",
+    "title": "Fotos dos produtos na importação do cardápio",
+    "description": "Ao importar o cardápio do iFood, as fotos dos produtos voltaram a vir junto. Na tela Revise o cardápio, cada produto mostra a foto que será importada antes de você confirmar.",
+    "scopes": [
+      "api",
+      "portal"
+    ],
+    "released_at": "2026-12-22"
+  },
+  {
+    "key": "2026-12-22-fotos-importacao-cardapio-app",
+    "title": "Fotos dos produtos na importação do cardápio (app)",
+    "description": "No app, ao importar o cardápio do iFood, a tela de revisão mostra a foto de cada produto antes de você confirmar, com a quantidade de fotos extras quando houver mais de uma.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-22"
+  },
+  {
+    "key": "2026-12-22-destaque-pagamento-online-pendente",
+    "title": "Destaque para pedidos com pagamento online pendente",
+    "description": "Pedidos em que o cliente ainda não concluiu o pagamento por Pix ou cartão agora aparecem com borda e uma faixa laranja \"Pagamento online pendente\", mostrando a forma de pagamento e há quanto tempo o pedido foi feito. O destaque aparece na lista e no kanban de pedidos do portal, na lista de pedidos do app e no detalhe do pedido, que explica que as etapas são liberadas assim que o pagamento for confirmado.",
+    "scopes": [
+      "portal",
+      "mobile"
+    ],
+    "released_at": "2026-12-22"
   }
 ]

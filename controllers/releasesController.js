@@ -75,6 +75,21 @@ const remove = async (req, res) => {
   }
 };
 
+const sendToCustomers = async (req, res) => {
+  const id = _parseId(req.params.id);
+  if (!id) return res.status(400).json({ success: false, error: "Release inválida" });
+  try {
+    await service.sendToCustomers(id);
+    return res.status(200).json({ success: true });
+  } catch (error) {
+    if (error.code === "NOT_FOUND") {
+      return res.status(404).json({ success: false, error: error.message });
+    }
+    console.error("Falha ao enviar aviso da release aos clientes:", error.message);
+    return res.status(error.status || 500).json({ success: false, error: error.message });
+  }
+};
+
 // Foto da release → MinIO (pasta releases/). Devolve a URL pública.
 const uploadImage = async (req, res) => {
   if (!req.file) return res.status(400).json({ success: false, error: "Nenhuma imagem enviada" });
@@ -90,4 +105,4 @@ const uploadImage = async (req, res) => {
   }
 };
 
-module.exports = { list, create, update, remove, uploadImage, upload };
+module.exports = { list, create, update, remove, sendToCustomers, uploadImage, upload };

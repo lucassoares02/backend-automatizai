@@ -7,6 +7,9 @@ const deletionService = require("../services/adminCompanyDeletionService");
 const STATUS_BY_CODE = {
   INVALID_EMAIL: 400,
   NAME_MISMATCH: 400,
+  EMAIL_MISMATCH: 400,
+  CANNOT_DELETE_SELF: 403,
+  CANNOT_DELETE_ADMIN: 403,
   STORE_NOT_FOUND: 404,
   USER_NOT_FOUND: 404,
   LINK_NOT_FOUND: 404,
@@ -94,4 +97,21 @@ const deleteStore = async (req, res) => {
   }
 };
 
-module.exports = { listStores, listStoreUsers, listActiveUsers, linkUser, unlinkUser, deleteStore };
+// Exclui só a conta do usuário (as empresas e os dados delas permanecem).
+// Exige o e-mail do usuário digitado (`confirm_email`), conferido no servidor.
+const deleteUser = async (req, res) => {
+  const userId = _parseId(req.params.userId);
+  if (!userId) return res.status(400).json({ success: false, error: "Usuário inválido" });
+  try {
+    const result = await service.deleteUserAccount(userId, req.body?.confirm_email, req.user?.id);
+    console.log(
+      `[admin-users] Conta ${userId} (${result.email}) excluída por ${req.user?.id}; ` +
+        `desvinculada das lojas: ${result.unlinked_company_ids.join(", ") || "nenhuma"}`,
+    );
+    return res.status(200).json({ success: true, data: result });
+  } catch (error) {
+    return _fail(res, error, "Falha ao excluir a conta");
+  }
+};
+
+module.exports = { listStores, listStoreUsers, listActiveUsers, linkUser, unlinkUser, deleteStore, deleteUser };

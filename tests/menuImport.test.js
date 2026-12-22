@@ -518,3 +518,31 @@ test("validação continua síncrona no modo async (400 sem criar job)", async (
   await controller.importMenu({ body: { company_id: "7", url: "ftp://x", async: "true" } }, res);
   assert.equal(res.statusCode, 400);
 });
+
+test("foto do iFood sem transformação ganha t_high/pratos (produto) e t_thumbnail/logosgde (logo)", () => {
+  const base = "https://static-images.ifood.com.br/image/upload/af91/202608130015_LC8P_.jpeg";
+  assert.equal(service.fixImageUrl(base), "https://static-images.ifood.com.br/image/upload/t_high/pratos/af91/202608130015_LC8P_.jpeg");
+  assert.equal(
+    service.fixImageUrl("https://static-images.ifood.com.br/image/upload/af91/logo.png", "logo"),
+    "https://static-images.ifood.com.br/image/upload/t_thumbnail/logosgde/af91/logo.png",
+  );
+  // Já com transformação, de outro host ou inválida: intacta.
+  const ok = "https://static.ifood-static.com.br/image/upload/t_medium/pratos/af91/a.jpeg";
+  assert.equal(service.fixImageUrl(ok), ok);
+  assert.equal(service.fixImageUrl("https://cdn.exemplo.com/image/upload/a.jpeg"), "https://cdn.exemplo.com/image/upload/a.jpeg");
+  assert.equal(service.fixImageUrl("nao-e-url"), "nao-e-url");
+});
+
+test("pacote do extrator volta com as fotos do iFood corrigidas", async () => {
+  const raw = "https://static-images.ifood.com.br/image/upload/af91/a.jpeg";
+  const body = pack({
+    company: { logo_url: "https://static-images.ifood.com.br/image/upload/af91/logo.png" },
+    categories: [{ name: "Doces", items: [{ name: "Brownie", price: 10, images: [raw, { url: raw }] }] }],
+  });
+  await withFetch(() => new Response(JSON.stringify(body), { status: 200 }), async () => {
+    const { pack: out } = await service.sendToWebhook({ companyId: 7, url: "https://x.com" });
+    const fixed = "https://static-images.ifood.com.br/image/upload/t_high/pratos/af91/a.jpeg";
+    assert.deepEqual(out.categories[0].items[0].images, [fixed, { url: fixed }]);
+    assert.equal(out.company.logo_url, "https://static-images.ifood.com.br/image/upload/t_thumbnail/logosgde/af91/logo.png");
+  });
+});

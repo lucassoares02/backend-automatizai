@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const pool = require("../db");
+const { mimeFromUrl } = require("../helpers/imageMime");
 
 // Releases do sistema (novidades implementadas), visíveis só para o admin do
 // sistema em Minha Conta → Configurações → Releases.
@@ -14,6 +15,29 @@ const pool = require("../db");
 //  - 'manual' → criadas pelo admin no portal.
 
 const MANIFEST_PATH = path.join(__dirname, "..", "releases", "releases.json");
+const CUSTOMER_NOTICE_WEBHOOK = "http://n8n.arbian.com.br/webhook/avisos-clientes";
+// Mesmo evento e Basic Auth do disparo de campanhas (webhook alerta-promo).
+const CUSTOMER_NOTICE_EVENT = "campaign_run";
+
+const _webhookAuthHeader = () => {
+  const user = process.env.WEBHOOK_N8N_USER;
+  const pass = process.env.WEBHOOK_N8N_PASS;
+  if (!user || !pass) return null;
+  return `Basic ${Buffer.from(`${user}:${pass}`).toString("base64")}`;
+};
+
+// Payload no mesmo formato do disparo de campanhas (alerta-promo), com a
+// release no lugar da campanha.
+const buildCustomerNoticePayload = (release) => ({
+  event: CUSTOMER_NOTICE_EVENT,
+  release: {
+    id: release.id,
+    title: release.title,
+    description: release.description,
+    image_url: release.image_url ?? null,
+    image_mimetype: release.image_url ? mimeFromUrl(release.image_url) : null,
+  },
+});
 
 const TITLE_MAX = 160;
 const DESCRIPTION_MAX = 20000;
@@ -194,6 +218,37 @@ const _findActive = async (db, id) => {
   return result.rows[0];
 };
 
+// Envia os dados da release ao fluxo de avisos para clientes. O disparo é
+// explícito (feito pelo admin no Portal) e inclui a URL da imagem quando houver.
+const sendToCustomers = async (id, { db = pool, fetcher = fetch } = {}) => {
+  const release = await _findActive(db, id);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+  const headers = { "Content-Type": "application/json" };
+  const auth = _webhookAuthHeader();
+  if (auth) headers.Authorization = auth;
+  try {
+    const response = await fetcher(CUSTOMER_NOTICE_WEBHOOK, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(buildCustomerNoticePayload(release)),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw Object.assign(new Error(`Webhook n8n respondeu ${response.status}`), { status: 502 });
+    }
+    return { sent: true, releaseId: release.id };
+  } catch (error) {
+    if (error.name === "AbortError") {
+      throw Object.assign(new Error("Tempo esgotado ao enviar o aviso aos clientes"), { status: 504 });
+    }
+    if (error.status) throw error;
+    throw Object.assign(new Error("Não foi possível enviar o aviso aos clientes"), { status: 502 });
+  } finally {
+    clearTimeout(timeout);
+  }
+};
+
 const create = async (body, userId, db = pool) => {
   const data = validateInput(body);
   try {
@@ -259,5 +314,6 @@ module.exports = {
   create,
   update,
   remove,
+  sendToCustomers,
   _resetSyncForTests,
 };

@@ -1,6 +1,7 @@
 const pool = require("../db");
 const { n8nUrlWebhook } = require("./evolutionService");
 const { assertIdsBelongToCompany } = require("../helpers/tenantOwnership");
+const { mimeFromUrl } = require("../helpers/imageMime");
 
 // Webhook do n8n que roda a campanha (IA dispara as mensagens no WhatsApp).
 const WEBHOOK_PATH = "alerta-promo";
@@ -20,24 +21,6 @@ const _num = (v, def = 0) => {
   return Number.isFinite(n) ? n : def;
 };
 
-// Deriva o mimetype da imagem da campanha a partir da extensão da URL.
-// O n8n/Evolution usa isso para enviar o arquivo com o Content-Type correto.
-const _IMAGE_MIME_BY_EXT = {
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  png: "image/png",
-  gif: "image/gif",
-  webp: "image/webp",
-  bmp: "image/bmp",
-  svg: "image/svg+xml",
-};
-const _mimeFromUrl = (url) => {
-  if (!url) return null;
-  // Remove querystring/hash antes de extrair a extensão.
-  const clean = String(url).split(/[?#]/)[0];
-  const ext = clean.split(".").pop().toLowerCase();
-  return _IMAGE_MIME_BY_EXT[ext] || "application/octet-stream";
-};
 
 // Normaliza o telefone para o padrão do Brasil (só dígitos, com DDI 55 na frente).
 // Se já vier com o 55 (DDI + DDD + número = 12/13 dígitos) mantém; caso contrário prefixa.
@@ -559,7 +542,7 @@ const _prepareDispatch = async (campaignId) => {
       title: campaign.title,
       description: campaign.description,
       image_url: campaign.image_url,
-      image_mimetype: campaign.image_url ? _mimeFromUrl(campaign.image_url) : null,
+      image_mimetype: campaign.image_url ? mimeFromUrl(campaign.image_url) : null,
       period: campaign.period,
       scheduled_date: campaign.scheduled_date,
       schedule_type: campaign.schedule_type,

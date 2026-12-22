@@ -79,3 +79,34 @@ test("listActiveUsers filtra só ativos, agrega empresas e não expõe a senha",
   assert.match(sql, /json_agg/);
   assert.doesNotMatch(sql, /password/);
 });
+
+test("DELETE /admin/users/:userId exige admin do sistema autenticado por usuário", () => {
+  const layer = routes.stack.find((l) => l.route?.path === "/admin/users/:userId" && l.route.methods.delete);
+  assert.ok(layer);
+  assert.ok(layer.route.stack.map((s) => s.handle).includes(requireSystemAdminUser));
+});
+
+const target = ["FROM users WHERE id", { rows: [{ id: 3, name: "Ana", email: "Ana@x.com", is_system_admin: false }] }];
+
+test("deleteUserAccount apaga só a linha do usuário e nunca toca em companies", async () => {
+  const db = fakeDb([
+    target,
+    ["FROM user_companies WHERE user_id", { rows: [{ company_id: 7 }, { company_id: 9 }] }],
+    ["DELETE FROM users WHERE id", { rowCount: 1 }],
+  ]);
+  const out = await service.deleteUserAccount(3, " ana@X.com ", 1, db);
+  assert.deepEqual(out, { id: 3, email: "Ana@x.com", unlinked_company_ids: [7, 9] });
+  const deletes = db.calls.filter(([sql]) => /DELETE/i.test(sql));
+  assert.equal(deletes.length, 1);
+  assert.deepEqual(deletes[0][1], [3]);
+  assert.match(deletes[0][0], /DELETE FROM users WHERE id/);
+  assert.ok(!db.calls.some(([sql]) => /UPDATE|DELETE FROM (companies|user_companies)/i.test(sql)));
+});
+
+test("deleteUserAccount recusa e-mail divergente, a própria conta e admin do sistema", async () => {
+  await assert.rejects(service.deleteUserAccount(3, "outra@x.com", 1, fakeDb([target])), { code: "EMAIL_MISMATCH" });
+  await assert.rejects(service.deleteUserAccount(3, "ana@x.com", 3, fakeDb([target])), { code: "CANNOT_DELETE_SELF" });
+  const admin = ["FROM users WHERE id", { rows: [{ id: 4, email: "adm@x.com", is_system_admin: true }] }];
+  await assert.rejects(service.deleteUserAccount(4, "adm@x.com", 1, fakeDb([admin])), { code: "CANNOT_DELETE_ADMIN" });
+  await assert.rejects(service.deleteUserAccount(5, "x@x.com", 1, fakeDb([["FROM users WHERE id", { rows: [] }]])), { code: "USER_NOT_FOUND" });
+});

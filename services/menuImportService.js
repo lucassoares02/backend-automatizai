@@ -59,6 +59,7 @@ const sendToWebhook = async ({ companyId, url, file, images = [], merchantId }) 
     throw new Error(`HTTP ${res.status}: resposta não é JSON`);
   }
   validatePackage(pack, companyId);
+  fixPackImages(pack);
   return { status: res.status, pack };
 };
 
@@ -114,6 +115,54 @@ const _isHttpUrl = (value) => {
   } catch {
     return false;
   }
+};
+
+// ─── Fotos do iFood ─────────────────────────────────────────────────────────
+// O scraper do iFood passou a devolver a URL completa da foto SEM a
+// transformação do CDN (`.../image/upload/<loja>/<foto>.jpeg`), que dá 404.
+// A foto só existe com o tamanho no caminho: `t_high/pratos/` (produto) ou
+// `t_thumbnail/logosgde/` (logo). URLs de outros hosts seguem intactas.
+const IFOOD_IMAGE_HOSTS = new Set(["static-images.ifood.com.br", "static.ifood-static.com.br"]);
+const IFOOD_UPLOAD_PREFIX = "/image/upload/";
+
+const fixImageUrl = (value, kind = "pratos") => {
+  if (typeof value !== "string") return value;
+  let url;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    return value;
+  }
+  if (!IFOOD_IMAGE_HOSTS.has(url.hostname) || !url.pathname.startsWith(IFOOD_UPLOAD_PREFIX)) return value;
+  const rest = url.pathname.slice(IFOOD_UPLOAD_PREFIX.length);
+  if (!rest || rest.startsWith("t_")) return value;
+  const transform = kind === "logo" ? "t_thumbnail/logosgde/" : "t_high/pratos/";
+  url.pathname = IFOOD_UPLOAD_PREFIX + transform + rest;
+  return url.toString();
+};
+
+// Corrige no próprio pacote as fotos de produto, de opção e o logo da loja,
+// para a prévia mostrar a foto e a gravação salvar o link que funciona.
+const fixPackImages = (pack) => {
+  if (!pack || typeof pack !== "object") return pack;
+  if (pack.company && typeof pack.company === "object" && pack.company.logo_url) {
+    pack.company.logo_url = fixImageUrl(pack.company.logo_url, "logo");
+  }
+  for (const cat of Array.isArray(pack.categories) ? pack.categories : []) {
+    for (const item of Array.isArray(cat?.items) ? cat.items : []) {
+      if (Array.isArray(item?.images)) {
+        item.images = item.images.map((img) =>
+          img && typeof img === "object" ? { ...img, url: fixImageUrl(img.url) } : fixImageUrl(img),
+        );
+      }
+      for (const group of Array.isArray(item?.option_groups) ? item.option_groups : []) {
+        for (const option of Array.isArray(group?.options) ? group.options : []) {
+          if (option?.image_url) option.image_url = fixImageUrl(option.image_url);
+        }
+      }
+    }
+  }
+  return pack;
 };
 
 const _isEmpty = (value) => value == null || String(value).trim() === "";
@@ -276,6 +325,8 @@ const _cleanGroup = (raw, index) => {
  */
 const applyPackage = async (companyId, pack, { applyCompany = true } = {}) => {
   validatePackage(pack, companyId);
+  // Pacotes que voltam do app (inclusive de versões antigas) passam pela mesma correção.
+  fixPackImages(pack);
 
   // Validação antes de abrir a transação: produto precisa de nome e preço.
   const categories = pack.categories
@@ -519,6 +570,8 @@ module.exports = {
   validatePackage,
   normalizeName,
   resolveSku,
+  fixImageUrl,
+  fixPackImages,
   planCompany,
   buildPreviewContext,
   applyPackage,

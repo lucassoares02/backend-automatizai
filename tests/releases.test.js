@@ -32,7 +32,7 @@ const writeManifest = (content) => {
 
 test("todas as rotas /admin/releases exigem admin do sistema autenticado por usuário", () => {
   const layers = routes.stack.filter((l) => l.route?.path?.startsWith("/admin/releases"));
-  assert.equal(layers.length, 5);
+  assert.equal(layers.length, 6);
   for (const layer of layers) {
     const handles = layer.route.stack.map((s) => s.handle);
     assert.ok(handles.includes(requireSystemAdminUser), layer.route.path);
@@ -135,6 +135,74 @@ test("exclusão é lógica (deleted_at) para a release automática não voltar",
   await service.remove(2, db);
   assert.equal(db.calls.length, 1);
   await assert.rejects(service.remove(3, fakeDb([["UPDATE releases SET deleted_at", { rows: [] }]])), { code: "NOT_FOUND" });
+});
+
+test("envio aos clientes chama o webhook com os dados e imagem da release", async () => {
+  const db = fakeDb([[
+    "FROM releases",
+    { rows: [{ id: 7, title: "Novidade", description: "Detalhes", image_url: "https://cdn.test/release.png", scopes: ["portal"], released_at: "2026-12-22" }] },
+  ]]);
+  let request;
+  const result = await service.sendToCustomers(7, {
+    db,
+    fetcher: async (url, options) => {
+      request = { url, options };
+      return { ok: true, status: 200 };
+    },
+  });
+  assert.deepEqual(result, { sent: true, releaseId: 7 });
+  assert.equal(request.url, "http://n8n.arbian.com.br/webhook/avisos-clientes");
+  assert.equal(request.options.method, "POST");
+  assert.deepEqual(JSON.parse(request.options.body), {
+    event: "campaign_run",
+    release: {
+      id: 7,
+      title: "Novidade",
+      description: "Detalhes",
+      image_url: "https://cdn.test/release.png",
+      image_mimetype: "image/png",
+    },
+  });
+});
+
+test("envio sem imagem manda image_url e image_mimetype nulos e usa Basic Auth do n8n", async () => {
+  const prevUser = process.env.WEBHOOK_N8N_USER;
+  const prevPass = process.env.WEBHOOK_N8N_PASS;
+  process.env.WEBHOOK_N8N_USER = "u";
+  process.env.WEBHOOK_N8N_PASS = "p";
+  try {
+    const db = fakeDb([[
+      "FROM releases",
+      { rows: [{ id: 8, title: "Sem foto", description: "Texto", image_url: null, scopes: [], released_at: null }] },
+    ]]);
+    let request;
+    await service.sendToCustomers(8, {
+      db,
+      fetcher: async (url, options) => {
+        request = options;
+        return { ok: true, status: 200 };
+      },
+    });
+    assert.equal(request.headers.Authorization, `Basic ${Buffer.from("u:p").toString("base64")}`);
+    const body = JSON.parse(request.body);
+    assert.equal(body.release.image_url, null);
+    assert.equal(body.release.image_mimetype, null);
+  } finally {
+    if (prevUser === undefined) delete process.env.WEBHOOK_N8N_USER; else process.env.WEBHOOK_N8N_USER = prevUser;
+    if (prevPass === undefined) delete process.env.WEBHOOK_N8N_PASS; else process.env.WEBHOOK_N8N_PASS = prevPass;
+  }
+});
+
+test("envio de release inexistente não chama o webhook", async () => {
+  let called = false;
+  await assert.rejects(
+    service.sendToCustomers(99, {
+      db: fakeDb([["FROM releases", { rows: [] }]]),
+      fetcher: async () => { called = true; return { ok: true, status: 200 }; },
+    }),
+    { code: "NOT_FOUND" },
+  );
+  assert.equal(called, false);
 });
 
 test("coluna faltando (tabela desatualizada) responde SCHEMA_OUTDATED, não erro genérico", async () => {

@@ -103,4 +103,53 @@ const listActiveUsers = async (db = pool) => {
   return result.rows;
 };
 
-module.exports = { listStores, listStoreUsers, listActiveUsers, linkUserByEmail, unlinkUser, normalizeEmail, isValidEmail };
+// Exclui SOMENTE a conta do usuário (linha em users). Nada da empresa é apagado:
+// as FKs para users são CASCADE apenas em vínculos/tokens do próprio usuário
+// (user_companies, push_tokens) e SET NULL no restante (logs, histórico de
+// status, fotos, profissionais, releases) — a loja e seus dados permanecem.
+// Exige o e-mail do usuário digitado como confirmação. Não permite excluir a
+// própria conta nem a de outro admin do sistema.
+const deleteUserAccount = async (userId, rawConfirmEmail, actorUserId, db = pool) => {
+  const userRes = await db.query(
+    `SELECT id, name, email, COALESCE(is_system_admin, FALSE) AS is_system_admin
+       FROM users WHERE id = $1`,
+    [userId],
+  );
+  const user = userRes.rows[0];
+  if (!user) throw _error("USER_NOT_FOUND", "Usuário não encontrado");
+  if (Number(actorUserId) === Number(user.id)) {
+    throw _error("CANNOT_DELETE_SELF", "Você não pode excluir a sua própria conta por aqui");
+  }
+  if (user.is_system_admin) {
+    throw _error("CANNOT_DELETE_ADMIN", "Não é possível excluir a conta de um admin do sistema");
+  }
+  const expected = normalizeEmail(user.email);
+  const confirm = normalizeEmail(rawConfirmEmail);
+  if (!confirm || confirm !== expected) {
+    throw _error("EMAIL_MISMATCH", "O e-mail digitado não confere com o do usuário");
+  }
+
+  const linksRes = await db.query(
+    "SELECT company_id FROM user_companies WHERE user_id = $1 ORDER BY company_id",
+    [userId],
+  );
+  const del = await db.query("DELETE FROM users WHERE id = $1", [userId]);
+  if (del.rowCount === 0) throw _error("USER_NOT_FOUND", "Usuário não encontrado");
+
+  return {
+    id: user.id,
+    email: user.email,
+    unlinked_company_ids: linksRes.rows.map((r) => Number(r.company_id)),
+  };
+};
+
+module.exports = {
+  listStores,
+  listStoreUsers,
+  listActiveUsers,
+  linkUserByEmail,
+  unlinkUser,
+  deleteUserAccount,
+  normalizeEmail,
+  isValidEmail,
+};
