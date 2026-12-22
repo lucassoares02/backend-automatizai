@@ -2,6 +2,9 @@
 # Ambos os slots compartilham build, env_file, dependências e volumes do serviço api.
 services:
   api:
+    build:
+      context: ./api/backend-automatizai
+      dockerfile: Dockerfile
     image: arbian-api:${API_IMAGE_TAG:-legacy}
     environment:
       API_SERVICE_ROLE: http
@@ -18,6 +21,9 @@ services:
       start_period: 15s
 
   api-green:
+    build:
+      context: ./api/backend-automatizai
+      dockerfile: Dockerfile
     extends:
       service: api
     container_name: api-arbian-green
@@ -25,6 +31,9 @@ services:
       - "127.0.0.1:3101:3000"
 
   api-jobs:
+    build:
+      context: ./api/backend-automatizai
+      dockerfile: Dockerfile
     extends:
       service: api
     container_name: api-arbian-jobs
