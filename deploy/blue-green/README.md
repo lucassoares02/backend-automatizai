@@ -26,7 +26,7 @@ Esta configuração é uma proposta versionada. Ela **não é aplicada pelo depl
 4. Alterar os dois destinos Nginx que hoje apontam diretamente para `127.0.0.1:3100` para `proxy_pass http://arbian_api_active;`: o vhost `api.arbian.com.br` e o snippet de preview Open Graph. O arquivo versionado `../nginx/arbian-og-proxy.conf` já usa esse upstream.
 5. Rodar `nginx -t` e confirmar que o upstream inicial ainda aponta para a API atual.
 6. Fazer a migração inicial: iniciar `api-green`, aguardar healthcheck, trocar o upstream, parar `api` (que até então ainda executa jobs) e iniciar `api-jobs`. Isso pode causar uma pequena pausa nos jobs agendados, mas mantém o tráfego HTTP atendido pelo slot novo.
-7. Só depois da migração inicial, usar `./deploy-blue-green-prod.sh` a partir da raiz do repositório da API. Ele recusa mudanças locais pendentes, envia a branch `main`, atualiza o checkout remoto e chama este `deploy.sh`. Nenhum dos scripts foi executado nesta preparação.
+7. Só depois da migração inicial, usar `./deploy-prod.sh` a partir da raiz do repositório da API. Ele recusa mudanças locais pendentes, envia a branch `main`, atualiza o checkout remoto e chama este `deploy.sh`. O script não cria commits automaticamente.
 
 ## Rollback
 

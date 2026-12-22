@@ -1,24 +1,23 @@
 #!/bin/bash
 
-set -e
+set -euo pipefail
 
-echo "📦 Adicionando alterações..."
-git add .
+cd "$(dirname "${BASH_SOURCE[0]}")"
 
-if git diff --cached --quiet; then
-    echo "ℹ️ Nenhuma alteração para commit."
-else
-    echo "💾 Criando commit..."
-    git commit -m "add changes"
+if [[ "$(git branch --show-current)" != main ]]; then
+    echo "Faça o deploy a partir da branch main." >&2
+    exit 1
+fi
+if [[ -n "$(git status --porcelain)" ]]; then
+    echo "Há alterações locais pendentes. Revise e registre-as antes do deploy." >&2
+    exit 1
 fi
 
-# Sempre envia: um commit local de uma execução anterior (push que falhou)
-# ficaria de fora do deploy.
 echo "🚀 Enviando para o Git..."
 git push origin main
 
 echo "🔐 Conectando ao servidor..."
-ssh -x root@147.93.12.83 "cd /opt/arbian && ./deploy.sh"
+ssh -x root@147.93.12.83 "cd /opt/arbian && git -C api/backend-automatizai pull --ff-only && ./api/backend-automatizai/deploy/blue-green/deploy.sh"
 
 echo "✅ Deploy concluído!"
 
