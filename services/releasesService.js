@@ -15,7 +15,7 @@ const { mimeFromUrl } = require("../helpers/imageMime");
 //  - 'manual' → criadas pelo admin no portal.
 
 const MANIFEST_PATH = path.join(__dirname, "..", "releases", "releases.json");
-const CUSTOMER_NOTICE_WEBHOOK = "http://n8n.arbian.com.br/webhook/avisos-clientes";
+const CUSTOMER_NOTICE_WEBHOOK = "https://n8n.arbian.com.br/webhook/avisos-clientes";
 // Mesmo evento e Basic Auth do disparo de campanhas (webhook alerta-promo).
 const CUSTOMER_NOTICE_EVENT = "campaign_run";
 

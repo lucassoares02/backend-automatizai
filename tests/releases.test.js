@@ -156,7 +156,7 @@ test("envio aos clientes chama o webhook com os dados e imagem da release", asyn
     },
   });
   assert.deepEqual(result, { sent: true, releaseId: 7 });
-  assert.equal(request.url, "http://n8n.arbian.com.br/webhook/avisos-clientes");
+  assert.equal(request.url, "https://n8n.arbian.com.br/webhook/avisos-clientes");
   assert.equal(request.options.method, "POST");
   assert.equal(request.options.headers.Authorization, `Basic ${Buffer.from("campaign-user:campaign-pass").toString("base64")}`);
   assert.deepEqual(JSON.parse(request.options.body), {
