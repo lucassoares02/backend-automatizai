@@ -460,5 +460,14 @@
       "mobile"
     ],
     "released_at": "2026-12-22"
+  },
+  {
+    "key": "2026-12-22-relatorios-fonte-navegacao",
+    "title": "Relatórios com a mesma tipografia do portal e abertura instantânea",
+    "description": "A tela de Relatórios em Pedidos agora exibe os números com o mesmo estilo de fonte das demais telas do portal e abre e fecha sem animação de transição.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-22"
   }
 ]

@@ -222,15 +222,19 @@ const _findActive = async (db, id) => {
 // explícito (feito pelo admin no Portal) e inclui a URL da imagem quando houver.
 const sendToCustomers = async (id, { db = pool, fetcher = fetch } = {}) => {
   const release = await _findActive(db, id);
+  const auth = _webhookAuthHeader();
+  if (!auth) {
+    throw Object.assign(new Error("A autenticação do webhook n8n não está configurada."), { status: 503 });
+  }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30000);
-  const headers = { "Content-Type": "application/json" };
-  const auth = _webhookAuthHeader();
-  if (auth) headers.Authorization = auth;
   try {
     const response = await fetcher(CUSTOMER_NOTICE_WEBHOOK, {
       method: "POST",
-      headers,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: auth,
+      },
       body: JSON.stringify(buildCustomerNoticePayload(release)),
       signal: controller.signal,
     });

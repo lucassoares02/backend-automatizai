@@ -138,6 +138,11 @@ test("exclusão é lógica (deleted_at) para a release automática não voltar",
 });
 
 test("envio aos clientes chama o webhook com os dados e imagem da release", async () => {
+  const prevUser = process.env.WEBHOOK_N8N_USER;
+  const prevPass = process.env.WEBHOOK_N8N_PASS;
+  process.env.WEBHOOK_N8N_USER = "campaign-user";
+  process.env.WEBHOOK_N8N_PASS = "campaign-pass";
+  try {
   const db = fakeDb([[
     "FROM releases",
     { rows: [{ id: 7, title: "Novidade", description: "Detalhes", image_url: "https://cdn.test/release.png", scopes: ["portal"], released_at: "2026-12-22" }] },
@@ -153,6 +158,7 @@ test("envio aos clientes chama o webhook com os dados e imagem da release", asyn
   assert.deepEqual(result, { sent: true, releaseId: 7 });
   assert.equal(request.url, "http://n8n.arbian.com.br/webhook/avisos-clientes");
   assert.equal(request.options.method, "POST");
+  assert.equal(request.options.headers.Authorization, `Basic ${Buffer.from("campaign-user:campaign-pass").toString("base64")}`);
   assert.deepEqual(JSON.parse(request.options.body), {
     event: "campaign_run",
     release: {
@@ -163,6 +169,10 @@ test("envio aos clientes chama o webhook com os dados e imagem da release", asyn
       image_mimetype: "image/png",
     },
   });
+  } finally {
+    if (prevUser === undefined) delete process.env.WEBHOOK_N8N_USER; else process.env.WEBHOOK_N8N_USER = prevUser;
+    if (prevPass === undefined) delete process.env.WEBHOOK_N8N_PASS; else process.env.WEBHOOK_N8N_PASS = prevPass;
+  }
 });
 
 test("envio sem imagem manda image_url e image_mimetype nulos e usa Basic Auth do n8n", async () => {
@@ -203,6 +213,30 @@ test("envio de release inexistente não chama o webhook", async () => {
     { code: "NOT_FOUND" },
   );
   assert.equal(called, false);
+});
+
+test("envio sem credenciais configuradas não chama o webhook", async () => {
+  const prevUser = process.env.WEBHOOK_N8N_USER;
+  const prevPass = process.env.WEBHOOK_N8N_PASS;
+  delete process.env.WEBHOOK_N8N_USER;
+  delete process.env.WEBHOOK_N8N_PASS;
+  let called = false;
+  try {
+    await assert.rejects(
+      service.sendToCustomers(7, {
+        db: fakeDb([[
+          "FROM releases",
+          { rows: [{ id: 7, title: "Novidade", description: "Detalhes", image_url: null }] },
+        ]]),
+        fetcher: async () => { called = true; return { ok: true, status: 200 }; },
+      }),
+      { status: 503 },
+    );
+    assert.equal(called, false);
+  } finally {
+    if (prevUser !== undefined) process.env.WEBHOOK_N8N_USER = prevUser;
+    if (prevPass !== undefined) process.env.WEBHOOK_N8N_PASS = prevPass;
+  }
 });
 
 test("coluna faltando (tabela desatualizada) responde SCHEMA_OUTDATED, não erro genérico", async () => {
