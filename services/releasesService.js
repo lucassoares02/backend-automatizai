@@ -26,10 +26,20 @@ const _webhookAuthHeader = () => {
   return `Basic ${Buffer.from(`${user}:${pass}`).toString("base64")}`;
 };
 
-// Payload no mesmo formato do disparo de campanhas (alerta-promo), com a
-// release no lugar da campanha.
+// O fluxo "Arbian - Avisos aos clientes" lê body.tipo, body.mensagem (mín. 4
+// caracteres) e body.imagens (URLs). O objeto `release` segue junto com os
+// dados brutos, no formato do disparo de campanhas.
+const _noticeMessage = (release) => {
+  const title = _text(release.title);
+  const description = _text(release.description);
+  return [title && `*${title}*`, description].filter(Boolean).join("\n\n");
+};
+
 const buildCustomerNoticePayload = (release) => ({
   event: CUSTOMER_NOTICE_EVENT,
+  tipo: "AVISO",
+  mensagem: _noticeMessage(release),
+  imagens: release.image_url ? [release.image_url] : [],
   release: {
     id: release.id,
     title: release.title,
@@ -239,7 +249,19 @@ const sendToCustomers = async (id, { db = pool, fetcher = fetch } = {}) => {
       signal: controller.signal,
     });
     if (!response.ok) {
-      throw Object.assign(new Error(`Webhook n8n respondeu ${response.status}`), { status: 502 });
+      // Repassa o motivo devolvido pelo fluxo (ex.: { ok:false, erro:"..." }).
+      let detail = "";
+      try {
+        const raw = typeof response.text === "function" ? await response.text() : "";
+        try {
+          const parsed = JSON.parse(raw);
+          detail = _text(parsed?.erro || parsed?.message || parsed?.error);
+        } catch (_) {
+          detail = _text(raw);
+        }
+      } catch (_) {}
+      const suffix = detail ? `: ${detail.slice(0, 200)}` : "";
+      throw Object.assign(new Error(`Webhook n8n respondeu ${response.status}${suffix}`), { status: 502 });
     }
     return { sent: true, releaseId: release.id };
   } catch (error) {

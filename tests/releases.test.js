@@ -161,6 +161,9 @@ test("envio aos clientes chama o webhook com os dados e imagem da release", asyn
   assert.equal(request.options.headers.Authorization, `Basic ${Buffer.from("campaign-user:campaign-pass").toString("base64")}`);
   assert.deepEqual(JSON.parse(request.options.body), {
     event: "campaign_run",
+    tipo: "AVISO",
+    mensagem: "*Novidade*\n\nDetalhes",
+    imagens: ["https://cdn.test/release.png"],
     release: {
       id: 7,
       title: "Novidade",
@@ -195,6 +198,8 @@ test("envio sem imagem manda image_url e image_mimetype nulos e usa Basic Auth d
     });
     assert.equal(request.headers.Authorization, `Basic ${Buffer.from("u:p").toString("base64")}`);
     const body = JSON.parse(request.body);
+    assert.deepEqual(body.imagens, []);
+    assert.equal(body.mensagem, "*Sem foto*\n\nTexto");
     assert.equal(body.release.image_url, null);
     assert.equal(body.release.image_mimetype, null);
   } finally {
@@ -245,4 +250,27 @@ test("coluna faltando (tabela desatualizada) responde SCHEMA_OUTDATED, não erro
   const db = fakeDb([["INSERT INTO releases", { rows: [] }], ["FROM releases", noColumn]]);
   await assert.rejects(service.list(db), { code: "SCHEMA_OUTDATED" });
   service._resetSyncForTests();
+});
+
+test("erro do webhook repassa o motivo devolvido pelo n8n", async () => {
+  const prevUser = process.env.WEBHOOK_N8N_USER;
+  const prevPass = process.env.WEBHOOK_N8N_PASS;
+  process.env.WEBHOOK_N8N_USER = "u";
+  process.env.WEBHOOK_N8N_PASS = "p";
+  try {
+    const db = fakeDb([[
+      "FROM releases",
+      { rows: [{ id: 9, title: "X", description: "Y", image_url: null, scopes: [], released_at: null }] },
+    ]]);
+    await assert.rejects(
+      service.sendToCustomers(9, {
+        db,
+        fetcher: async () => ({ ok: false, status: 500, text: async () => '{"message":"No Respond to Webhook node found in the workflow"}' }),
+      }),
+      { status: 502, message: "Webhook n8n respondeu 500: No Respond to Webhook node found in the workflow" },
+    );
+  } finally {
+    if (prevUser === undefined) delete process.env.WEBHOOK_N8N_USER; else process.env.WEBHOOK_N8N_USER = prevUser;
+    if (prevPass === undefined) delete process.env.WEBHOOK_N8N_PASS; else process.env.WEBHOOK_N8N_PASS = prevPass;
+  }
 });
