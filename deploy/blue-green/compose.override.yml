@@ -1,0 +1,35 @@
+# Overlay sobre /opt/arbian/docker-compose.yml.
+# Ambos os slots compartilham build, env_file, dependências e volumes do serviço api.
+services:
+  api:
+    image: arbian-api:${API_IMAGE_TAG:-legacy}
+    environment:
+      API_SERVICE_ROLE: http
+    stop_grace_period: 25s
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+
+  api-green:
+    extends:
+      service: api
+    container_name: api-arbian-green
+    ports: !override
+      - "127.0.0.1:3101:3000"
+
+  api-jobs:
+    extends:
+      service: api
+    container_name: api-arbian-jobs
+    ports: !override []
+    environment:
+      API_SERVICE_ROLE: jobs
+    healthcheck:
+      disable: true

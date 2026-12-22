@@ -26,6 +26,15 @@ const bookingHoldService = require("./services/bookingHoldService");
 const appointmentReminderService = require("./services/appointmentReminderService");
 const customerCreditJobService = require("./services/customerCreditJobService");
 const releasesService = require("./services/releasesService");
+const db = require("./db");
+
+// Em produção, os slots blue-green atendem HTTP sem iniciar jobs. Um processo
+// singleton separado mantém os agendadores ativos. "all" preserva o modo atual
+// para desenvolvimento e ambientes ainda sem a configuração blue-green.
+const SERVICE_ROLE = String(process.env.API_SERVICE_ROLE || "all").toLowerCase();
+if (!["all", "http", "jobs"].includes(SERVICE_ROLE)) {
+  throw new Error(`API_SERVICE_ROLE inválido: ${SERVICE_ROLE}`);
+}
 
 // Só confie em cabeçalhos de proxy quando a infraestrutura foi declarada.
 // Exemplos: TRUST_PROXY=1 ou TRUST_PROXY=loopback.
@@ -110,27 +119,68 @@ app.use((err, req, res, next) => {
   res.status(status).json({ success: false, message });
 });
 
-const PORT = process.env.PORT || 3003;
+let server = null;
 
-app
-  .listen(PORT, () => {
-    console.log(`🚀 Server running on port ${PORT}`);
-    watchdogService.start();
-    cartAbandonmentService.start();
-    campaignSchedulerService.start();
-    messageQueueService.start();
-    pagarmeReconciliationService.start();
-    subscriptionReconciliationService.start();
-    bookingHoldService.start();
-    appointmentReminderService.start();
-    customerCreditJobService.start();
-    storeScheduleService.start();
-    pushNotificationsService.start();
-    // Importa as releases novas de releases/releases.json (best-effort; sem a
-    // tabela só registra aviso e tenta de novo na primeira listagem).
-    releasesService.ensureSynced().catch((err) => console.warn(`[releases] Importação adiada: ${err.message}`));
-  })
-  .on("error", (err) => {
+const startBackgroundJobs = () => {
+  watchdogService.start();
+  cartAbandonmentService.start();
+  campaignSchedulerService.start();
+  messageQueueService.start();
+  pagarmeReconciliationService.start();
+  subscriptionReconciliationService.start();
+  bookingHoldService.start();
+  appointmentReminderService.start();
+  customerCreditJobService.start();
+  storeScheduleService.start();
+  pushNotificationsService.start();
+  // Importa as releases novas de releases/releases.json (best-effort; sem a
+  // tabela só registra aviso e tenta de novo na primeira listagem).
+  releasesService.ensureSynced().catch((err) => console.warn(`[releases] Importação adiada: ${err.message}`));
+};
+
+if (SERVICE_ROLE !== "http") {
+  console.log(`⚙️ Iniciando serviços de background (role=${SERVICE_ROLE})`);
+  startBackgroundJobs();
+}
+
+if (SERVICE_ROLE !== "jobs") {
+  const PORT = process.env.PORT || 3003;
+  server = app.listen(PORT, () => {
+    console.log(`🚀 Server running on port ${PORT} (role=${SERVICE_ROLE})`);
+  });
+  server.on("error", (err) => {
     console.error("❌ Server startup error:");
     console.error(err);
   });
+}
+
+let shuttingDown = false;
+const shutdown = async (signal) => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[shutdown] Recebido ${signal}; drenando a instância.`);
+
+  const timeout = setTimeout(() => {
+    console.error("[shutdown] Prazo de encerramento excedido.");
+    server?.closeAllConnections();
+    process.exit(1);
+  }, 20_000);
+  timeout.unref();
+
+  try {
+    if (server) {
+      await new Promise((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()));
+      });
+    }
+    await db.end();
+    clearTimeout(timeout);
+    process.exit(0);
+  } catch (err) {
+    console.error("[shutdown] Falha ao encerrar a API:", err);
+    process.exit(1);
+  }
+};
+
+process.once("SIGTERM", () => shutdown("SIGTERM"));
+process.once("SIGINT", () => shutdown("SIGINT"));
