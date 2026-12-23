@@ -160,10 +160,6 @@ test("envio aos clientes chama o webhook com os dados e imagem da release", asyn
   assert.equal(request.options.method, "POST");
   assert.equal(request.options.headers.Authorization, `Basic ${Buffer.from("campaign-user:campaign-pass").toString("base64")}`);
   assert.deepEqual(JSON.parse(request.options.body), {
-    event: "campaign_run",
-    tipo: "AVISO",
-    mensagem: "*Novidade*\n\nDetalhes",
-    imagens: ["https://cdn.test/release.png"],
     release: {
       id: 7,
       title: "Novidade",
@@ -198,8 +194,7 @@ test("envio sem imagem manda image_url e image_mimetype nulos e usa Basic Auth d
     });
     assert.equal(request.headers.Authorization, `Basic ${Buffer.from("u:p").toString("base64")}`);
     const body = JSON.parse(request.body);
-    assert.deepEqual(body.imagens, []);
-    assert.equal(body.mensagem, "*Sem foto*\n\nTexto");
+    assert.deepEqual(Object.keys(body), ["release"]);
     assert.equal(body.release.image_url, null);
     assert.equal(body.release.image_mimetype, null);
   } finally {

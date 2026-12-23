@@ -16,8 +16,6 @@ const { mimeFromUrl } = require("../helpers/imageMime");
 
 const MANIFEST_PATH = path.join(__dirname, "..", "releases", "releases.json");
 const CUSTOMER_NOTICE_WEBHOOK = "https://n8n.arbian.com.br/webhook/avisos-clientes";
-// Mesmo evento e Basic Auth do disparo de campanhas (webhook alerta-promo).
-const CUSTOMER_NOTICE_EVENT = "campaign_run";
 
 const _webhookAuthHeader = () => {
   const user = process.env.WEBHOOK_N8N_USER;
@@ -26,20 +24,7 @@ const _webhookAuthHeader = () => {
   return `Basic ${Buffer.from(`${user}:${pass}`).toString("base64")}`;
 };
 
-// O fluxo "Arbian - Avisos aos clientes" lê body.tipo, body.mensagem (mín. 4
-// caracteres) e body.imagens (URLs). O objeto `release` segue junto com os
-// dados brutos, no formato do disparo de campanhas.
-const _noticeMessage = (release) => {
-  const title = _text(release.title);
-  const description = _text(release.description);
-  return [title && `*${title}*`, description].filter(Boolean).join("\n\n");
-};
-
 const buildCustomerNoticePayload = (release) => ({
-  event: CUSTOMER_NOTICE_EVENT,
-  tipo: "AVISO",
-  mensagem: _noticeMessage(release),
-  imagens: release.image_url ? [release.image_url] : [],
   release: {
     id: release.id,
     title: release.title,
