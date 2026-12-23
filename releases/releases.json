@@ -604,5 +604,14 @@
       "portal"
     ],
     "released_at": "2026-12-23"
+  },
+  {
+    "key": "2026-12-23-conta-cliente-sem-aba-lojas",
+    "title": "Conta do cliente focada na sua loja",
+    "description": "No cardápio digital, depois que o cliente entra na conta, a aba \"Lojas\" saiu do menu inferior. A conta agora mostra só Pedidos, Pagamentos e Conta (e Assinaturas, quando houver), sem levar o cliente para outras lojas. Quando ainda não há pedidos, o botão \"Fazer um pedido\" volta para o cardápio da sua loja.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-23"
   }
 ]
