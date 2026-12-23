@@ -1,6 +1,9 @@
 // Versão da logo para preview de link (WhatsApp/Facebook): `logo_og.jpg`
-// 400x400, fundo branco sólido (logo com transparência viraria fundo preto),
-// JPEG baseline < 100 KB, salva no MinIO e guardada em companies.logo_og_url.
+// 400x400 sem borda: logo quadrada (ou quase) ocupa a imagem toda; logo de
+// outra proporção é centralizada e o espaço que sobra usa a cor da borda da
+// própria logo (branco se a borda não for uniforme). Transparência vira branco
+// (senão o WhatsApp mostra fundo preto). JPEG baseline < 100 KB, salvo no MinIO
+// e guardado em companies.logo_og_url.
 //
 // O nome do arquivo leva um hash da logo de origem. Assim `syncCompany` sabe se a
 // versão salva está em dia sem precisar de coluna extra, e cada logo nova ganha
@@ -11,7 +14,13 @@ const pool = require("../db");
 const { columnExists } = require("../helpers/schema");
 
 const SIZE = 400;
-const PADDING = 24; // respiro em volta da logo (o WhatsApp corta bordas em alguns layouts)
+// Até esta diferença de proporção a logo é recortada (cover) em vez de ganhar faixas.
+const NEAR_SQUARE_RATIO = 1.1;
+// Desvio padrão máximo (0–255) para considerar a borda da logo uma cor só.
+const UNIFORM_EDGE_STDEV = 14;
+// Muda quando o desenho da imagem muda: gera URL nova (o WhatsApp guarda o
+// preview por URL) e faz as lojas existentes serem regeradas.
+const RENDER_VERSION = "v2";
 const MAX_BYTES = 100 * 1024;
 const MAX_SOURCE_BYTES = 15 * 1024 * 1024;
 const BACKGROUND = { r: 255, g: 255, b: 255, alpha: 1 };
@@ -24,7 +33,7 @@ const sourceHash = (logoUrl) =>
   crypto.createHash("sha1").update(String(logoUrl)).digest("hex").slice(0, 12);
 
 const ogObjectKey = (companyId, logoUrl) =>
-  `companies/logos/og/${companyId}/${sourceHash(logoUrl)}_logo_og.jpg`;
+  `companies/logos/og/${companyId}/${sourceHash(logoUrl)}_${RENDER_VERSION}_logo_og.jpg`;
 
 /** A logo_og_url salva corresponde à logo atual? */
 const isUpToDate = (companyId, logoUrl, logoOgUrl) =>
@@ -69,20 +78,63 @@ const loadSource = async (logoUrl, { allowExternal = false } = {}) => {
   return Buffer.from(res.data);
 };
 
+/**
+ * Cor média da borda da imagem, ou null se a borda tiver cores muito
+ * diferentes (aí as faixas ficam brancas).
+ */
+const edgeColor = async (sharp, flattened) => {
+  const { data, info } = await sharp(flattened)
+    .resize(64, 64, { fit: "inside" })
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const { width, height, channels } = info;
+  const sums = [0, 0, 0];
+  const squares = [0, 0, 0];
+  let count = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (x !== 0 && y !== 0 && x !== width - 1 && y !== height - 1) continue;
+      const i = (y * width + x) * channels;
+      for (let c = 0; c < 3; c++) {
+        sums[c] += data[i + c];
+        squares[c] += data[i + c] * data[i + c];
+      }
+      count++;
+    }
+  }
+  if (count === 0) return null;
+  const mean = sums.map((s) => s / count);
+  const stdev = squares.map((sq, c) => Math.sqrt(Math.max(0, sq / count - mean[c] * mean[c])));
+  if (Math.max(...stdev) > UNIFORM_EDGE_STDEV) return null;
+  const [r, g, b] = mean.map(Math.round);
+  return { r, g, b, alpha: 1 };
+};
+
 /** Gera o JPEG 400x400 < 100 KB a partir da imagem original. */
 const renderOgJpeg = async (source) => {
   const sharp = require("sharp");
-  const inner = SIZE - PADDING * 2;
-  const logo = await sharp(source, { failOn: "none", limitInputPixels: 80_000_000 })
+  const flattened = await sharp(source, { failOn: "none", limitInputPixels: 80_000_000 })
     .rotate() // respeita a orientação EXIF de fotos
-    .resize(inner, inner, { fit: "contain", background: BACKGROUND })
+    .resize(SIZE * 3, SIZE * 3, { fit: "inside", withoutEnlargement: true })
     .flatten({ background: BACKGROUND })
+    .png()
+    .toBuffer();
+
+  const { width, height } = await sharp(flattened).metadata();
+  const ratio = Math.max(width, height) / Math.max(1, Math.min(width, height));
+  const nearSquare = ratio <= NEAR_SQUARE_RATIO;
+  const background = nearSquare ? BACKGROUND : (await edgeColor(sharp, flattened)) || BACKGROUND;
+
+  const logo = await sharp(flattened)
+    .resize(SIZE, SIZE, { fit: nearSquare ? "cover" : "contain", background })
+    .flatten({ background })
     .png()
     .toBuffer();
 
   for (const quality of [80, 70, 60, 50, 40]) {
     const jpeg = await sharp({
-      create: { width: SIZE, height: SIZE, channels: 3, background: BACKGROUND },
+      create: { width: SIZE, height: SIZE, channels: 3, background },
     })
       .composite([{ input: logo, gravity: "center" }])
       .jpeg({ quality, progressive: false, chromaSubsampling: "4:2:0" })

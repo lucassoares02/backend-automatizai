@@ -127,6 +127,38 @@ test("renderOgJpeg: PNG transparente vira JPEG 400x400 baseline, fundo branco, <
   assert.ok(data[0] > 240 && data[1] > 240 && data[2] > 240, `canto ${[...data]}`);
 });
 
+const pixel = async (jpeg, left, top) => {
+  const sharp = require("sharp");
+  const { data } = await sharp(jpeg).extract({ left, top, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true });
+  return [...data];
+};
+const near = (a, b, tol = 12) => a.every((v, i) => Math.abs(v - b[i]) <= tol);
+
+test("renderOgJpeg: logo quadrada ocupa a imagem toda, sem borda branca", async () => {
+  const sharp = require("sharp");
+  const { renderOgJpeg } = require("../services/logoOgService");
+  const source = await sharp({ create: { width: 800, height: 800, channels: 3, background: { r: 20, g: 40, b: 160 } } })
+    .png()
+    .toBuffer();
+  const jpeg = await renderOgJpeg(source);
+  for (const [x, y] of [[0, 0], [399, 0], [0, 399], [399, 399], [2, 200]]) {
+    const px = await pixel(jpeg, x, y);
+    assert.ok(near(px, [20, 40, 160]), `pixel ${x},${y} = ${px}`);
+  }
+});
+
+test("renderOgJpeg: logo larga de fundo sólido estende a própria cor nas faixas", async () => {
+  const sharp = require("sharp");
+  const { renderOgJpeg } = require("../services/logoOgService");
+  const source = await sharp({ create: { width: 1200, height: 400, channels: 3, background: { r: 200, g: 30, b: 30 } } })
+    .composite([{ input: Buffer.from('<svg width="1200" height="400"><rect x="300" y="100" width="600" height="200" fill="#FFFFFF"/></svg>') }])
+    .png()
+    .toBuffer();
+  const jpeg = await renderOgJpeg(source);
+  const px = await pixel(jpeg, 200, 5); // faixa de cima
+  assert.ok(near(px, [200, 30, 30]), `faixa ${px}`);
+});
+
 test("renderOgJpeg: foto ruidosa grande ainda fica < 100 KB", async () => {
   const sharp = require("sharp");
   const { renderOgJpeg } = require("../services/logoOgService");
@@ -140,7 +172,7 @@ test("renderOgJpeg: foto ruidosa grande ainda fica < 100 KB", async () => {
 test("logo_og: chave versionada pela logo, detecção de em dia e URL do MinIO", () => {
   const { isUpToDate, minioKeyFromUrl, ogObjectKey } = require("../services/logoOgService");
   const key = ogObjectKey(7, "https://x/logo-a.png");
-  assert.match(key, /^companies\/logos\/og\/7\/[0-9a-f]{12}_logo_og\.jpg$/);
+  assert.match(key, /^companies\/logos\/og\/7\/[0-9a-f]{12}_v\d+_logo_og\.jpg$/);
   assert.notEqual(key, ogObjectKey(7, "https://x/logo-b.png"));
   assert.equal(isUpToDate(7, "https://x/logo-a.png", `https://h/b/${key}`), true);
   assert.equal(isUpToDate(7, "https://x/logo-b.png", `https://h/b/${key}`), false);
@@ -181,7 +213,8 @@ test("ogPreviewService: template do build + loja do banco (com cache) e fallback
             name: 'Moncou "Café" <b>',
             description: "Doces e cafés",
             logo_url: "https://files.arbian.com.br/b/companies/logos/1.png",
-            logo_og_url: "https://files.arbian.com.br/b/companies/logos/og/1/abc_logo_og.jpg",
+            // Já em dia com a logo atual (senão dispara a regeração em segundo plano).
+            logo_og_url: `https://files.arbian.com.br/b/${require("../services/logoOgService").ogObjectKey(1, "https://files.arbian.com.br/b/companies/logos/1.png")}`,
           }],
         };
       }
@@ -201,7 +234,7 @@ test("ogPreviewService: template do build + loja do banco (com cache) e fallback
   assert.ok(html.includes("<title>Moncou &quot;Café&quot; &lt;b&gt;</title>"));
   assert.ok(html.includes('content="Doces e cafés"'));
   assert.ok(html.includes('content="https://moncou.arbian.com.br/"'));
-  assert.ok(html.includes("abc_logo_og.jpg"));
+  assert.ok(html.includes("_logo_og.jpg"));
 
   // Segunda chamada vem do cache (sem nova query).
   await service.renderIndex({ host: "moncou.arbian.com.br", path: "/" });

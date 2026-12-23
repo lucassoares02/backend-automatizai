@@ -165,6 +165,7 @@ router.delete("/company_opening_hours/:id", authMiddleware, authorizeOpeningHour
 //menu_categories
 router.get("/menu_categories", authMiddleware, requireSystemAdmin, menu_categories.findAll);
 router.get("/menu_categories/company/:companyId", authMiddleware, authorizeCompanyParam("companyId"), menu_categories.findByCompany);
+router.put("/menu_categories/company/:companyId/order", authMiddleware, authorizeCompanyParam("companyId"), menu_categories.reorder);
 router.get("/menu_categories/:id", authMiddleware, authorizeMenuCategory, menu_categories.find);
 router.post("/menu_categories", authMiddleware, authorizeCompanyBody(), menu_categories.create);
 router.patch("/menu_categories/:id", authMiddleware, authorizeMenuCategory, menu_categories.update);

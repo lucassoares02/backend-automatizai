@@ -103,4 +103,25 @@ const remove = async (req, res) => {
   }
 };
 
-module.exports = { findAll, findByCompany, find, create, update, remove };
+/**
+ * Reordena as categorias da empresa (arrastar em "Gerenciar categorias").
+ * Corpo: { ids: [3, 1, 2] } — primeira = topo do cardápio.
+ */
+const reorder = async (req, res) => {
+  const { companyId } = req.params;
+  if (!companyId || isNaN(companyId)) {
+    return res.status(400).json({ error: "Invalid companyId" });
+  }
+  try {
+    const data = await service.reorder(Number(companyId), req.body?.ids);
+    return res.status(200).json(data);
+  } catch (error) {
+    const status = error.statusCode || 500;
+    if (status >= 500) console.error("Error reordering MenuCategories:", error);
+    return res
+      .status(status)
+      .json({ error: status >= 500 ? "Não foi possível salvar a ordem das categorias." : error.message });
+  }
+};
+
+module.exports = { findAll, findByCompany, find, create, update, remove, reorder };

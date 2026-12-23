@@ -480,5 +480,43 @@
       "mobile"
     ],
     "released_at": "2026-12-23"
+  },
+  {
+    "key": "2026-12-23-faixa-destaque-cardapio",
+    "title": "Faixa \"Mais pedidos\" agora se chama \"Destaque\"",
+    "description": "No cardápio online, a faixa no topo com os produtos marcados como destaque passou a se chamar \"Destaque\" em vez de \"Mais pedidos\".",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-23"
+  },
+  {
+    "key": "2026-12-23-ordenar-categorias",
+    "title": "Ordene as categorias do cardápio arrastando",
+    "description": "Em \"Gerenciar categorias\" (no cadastro de produto do portal) e em Cardápio → Categorias no app, agora é só arrastar pela alça para mudar a ordem das categorias. A nova ordem é salva na hora e passa a valer no cardápio online do cliente, no portal e no app. Renomear uma categoria não muda mais a posição dela, e categorias novas entram no fim da lista.",
+    "scopes": [
+      "api",
+      "portal",
+      "mobile"
+    ],
+    "released_at": "2026-12-23"
+  },
+  {
+    "key": "2026-12-23-logo-preview-sem-borda",
+    "title": "Logo sem borda branca ao compartilhar o link da loja",
+    "description": "Ao compartilhar o link do cardápio no WhatsApp, a logo da loja agora aparece ocupando o quadro inteiro, sem a moldura branca em volta. Logos que não são quadradas ficam centralizadas e o espaço que sobra usa a cor de fundo da própria logo. As lojas existentes são atualizadas automaticamente.",
+    "scopes": [
+      "api"
+    ],
+    "released_at": "2026-12-23"
+  },
+  {
+    "key": "2026-12-23-peca-gratis-sem-repeticao",
+    "title": "Seção \"Peça grátis\" mais limpa no cardápio",
+    "description": "No cardápio, a seção de itens grátis da assinatura agora se chama \"Peça grátis\" e ocupa a largura toda da tela. Os produtos dessa seção não se repetem mais nos destaques e nas categorias abaixo, mas continuam aparecendo normalmente na busca.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-23"
   }
 ]

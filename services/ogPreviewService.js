@@ -108,9 +108,11 @@ const renderIndex = async ({ host, path: reqPath }) => {
     // Banco fora: ainda servimos o app com a identidade do Arbian.
     console.warn(`[og] Falha ao buscar a loja: ${err.message}`);
   }
-  // Loja com logo e sem a versão de preview (logo salva por outro caminho ou
-  // antes desta feature): gera em segundo plano para os próximos acessos.
-  if (store?.logo_url && !store.logo_og_url) {
+  // Loja com logo e sem a versão de preview em dia (logo salva por outro
+  // caminho, antes desta feature ou com desenho antigo): gera em segundo plano
+  // para os próximos acessos.
+  const logoUrl = String(store?.logo_url ?? "").trim();
+  if (logoUrl && !logoOg.isUpToDate(store.id, logoUrl, store.logo_og_url)) {
     logoOg.syncInBackground(store.id, { respectCooldown: true });
   }
   return renderOgTemplate(html, buildOgValues({ store, host, path: reqPath }));
