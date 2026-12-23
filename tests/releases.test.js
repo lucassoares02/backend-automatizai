@@ -166,10 +166,8 @@ test("envio aos clientes chama o webhook com os dados e imagem da release", asyn
       description: "Detalhes",
       image_url: "https://cdn.test/release.png",
       image_mimetype: "image/png",
-      image_urls: ["https://cdn.test/release.png"],
       images: [{ url: "https://cdn.test/release.png", mimetype: "image/png" }],
     },
-    imagens: [],
   });
   } finally {
     if (prevUser === undefined) delete process.env.WEBHOOK_N8N_USER; else process.env.WEBHOOK_N8N_USER = prevUser;
@@ -197,9 +195,9 @@ test("envio sem imagem manda image_url e image_mimetype nulos e usa Basic Auth d
     });
     assert.equal(request.headers.Authorization, `Basic ${Buffer.from("u:p").toString("base64")}`);
     const body = JSON.parse(request.body);
-    assert.deepEqual(Object.keys(body), ["release", "imagens"]);
-    assert.deepEqual(body.imagens, []);
-    assert.deepEqual(body.release.image_urls, []);
+    assert.deepEqual(Object.keys(body), ["release"]);
+    assert.equal(body.release.image_urls, undefined);
+    assert.deepEqual(body.release.images, []);
     assert.equal(body.release.image_url, null);
     assert.equal(body.release.image_mimetype, null);
   } finally {
@@ -329,7 +327,7 @@ test("sem a coluna image_urls: 1 foto funciona e várias respondem SCHEMA_OUTDAT
   service._resetSyncForTests();
 });
 
-test("aviso aos clientes manda a 1ª foto em release.image_url e as demais em imagens", () => {
+test("aviso aos clientes manda todas as fotos só dentro de release", () => {
   const body = service.buildCustomerNoticePayload({
     id: 1,
     title: "T",
@@ -339,6 +337,8 @@ test("aviso aos clientes manda a 1ª foto em release.image_url e as demais em im
   });
   assert.equal(body.release.image_url, "https://a/1.png");
   assert.equal(body.release.image_mimetype, "image/png");
-  assert.deepEqual(body.imagens, ["https://a/2.jpg", "https://a/3.webp"]);
-  assert.equal(body.release.images.length, 3);
+  assert.deepEqual(Object.keys(body), ["release"]);
+  assert.equal(body.release.image_urls, undefined);
+  assert.deepEqual(body.release.images.map((i) => i.url), ["https://a/1.png", "https://a/2.jpg", "https://a/3.webp"]);
+  assert.equal(body.release.images[1].mimetype, "image/jpeg");
 });

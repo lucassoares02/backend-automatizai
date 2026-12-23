@@ -24,8 +24,8 @@ const _webhookAuthHeader = () => {
   return `Basic ${Buffer.from(`${user}:${pass}`).toString("base64")}`;
 };
 
-// O fluxo de avisos envia release.image_url primeiro e depois a lista
-// "imagens" (URLs). As demais fotos vão em "imagens" para não duplicar a 1ª.
+// Todas as fotos vão dentro de "release": image_url (capa) e images
+// (url + mimetype, em ordem). Nada de imagens fora do objeto release.
 const buildCustomerNoticePayload = (release) => {
   const imageUrls = _imageList(release);
   const first = imageUrls[0] ?? null;
@@ -36,10 +36,8 @@ const buildCustomerNoticePayload = (release) => {
       description: release.description,
       image_url: first,
       image_mimetype: first ? mimeFromUrl(first) : null,
-      image_urls: imageUrls,
       images: imageUrls.map((url) => ({ url, mimetype: mimeFromUrl(url) })),
     },
-    imagens: imageUrls.slice(1),
   };
 };
 

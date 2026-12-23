@@ -595,5 +595,14 @@
       "portal"
     ],
     "released_at": "2026-12-23"
+  },
+  {
+    "key": "2026-12-23-cardapio-planos-assinatura",
+    "title": "Planos de assinatura mais elegantes no cardápio",
+    "description": "No cardápio digital, as abas Produtos e Assinaturas ficaram mais leves, com um sublinhado discreto na aba escolhida. Os cards de plano agora mostram o valor em destaque junto do ciclo (por exemplo, \"R$ 49,90 /mês\"), logo abaixo a frequência e a quantidade de cobranças (ou \"renova até cancelar\") e, nos planos com prazo, o valor total.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-23"
   }
 ]
