@@ -518,5 +518,82 @@
       "portal"
     ],
     "released_at": "2026-12-23"
+  },
+  {
+    "key": "2026-12-23-troco-pagamento-dinheiro",
+    "title": "Troco no pagamento em dinheiro",
+    "description": "Ao finalizar o pedido pagando em dinheiro, o cliente agora informa se precisa de troco e para qual valor (ex.: pedido de R$ 45,99, troco para R$ 50,00), com sugestões de notas. A loja vê \"Troco para\" e quanto levar de troco no pedido e na impressão.",
+    "scopes": [
+      "api",
+      "portal"
+    ],
+    "released_at": "2026-12-23"
+  },
+  {
+    "key": "2026-12-23-tipo-negocio-somente-leitura",
+    "title": "Tipo de negócio fixo em Informações da empresa",
+    "description": "Em Informações da empresa, o tipo de negócio (Alimentação ou Serviços) agora aparece apenas como uma etiqueta, sem a opção de trocar. O tipo é definido no cadastro da loja. Vale para o portal e para o aplicativo.",
+    "scopes": [
+      "portal",
+      "mobile"
+    ],
+    "released_at": "2026-12-23"
+  },
+  {
+    "key": "2026-12-23-troco-dinheiro-app",
+    "title": "Troco do pagamento em dinheiro no app",
+    "description": "No aplicativo, os pedidos pagos em dinheiro agora mostram o troco pedido pelo cliente, como \"Troco para R$ 50,00 · levar R$ 4,01\", na lista de pedidos e no detalhe, logo abaixo da forma de pagamento.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-23"
+  },
+  {
+    "key": "2026-12-23-banner-pedido-andamento-compacto",
+    "title": "Resumo compacto do pedido em andamento",
+    "description": "No cardápio público, o resumo do pedido em andamento agora mostra somente o status e o valor total em uma linha.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-23"
+  },
+  {
+    "key": "2026-12-23-troco-novo-pedido",
+    "title": "Troco ao lançar pedido em dinheiro",
+    "description": "Ao criar um pedido pelo painel ou pelo app com pagamento em dinheiro, agora dá para informar se o cliente precisa de troco e para quanto. Há sugestões de notas, o sistema mostra quanto o entregador deve levar e não deixa salvar um valor menor ou igual ao total do pedido.",
+    "scopes": [
+      "api",
+      "portal",
+      "mobile"
+    ],
+    "released_at": "2026-12-23"
+  },
+  {
+    "key": "2026-12-23-public-order-abas-assinaturas",
+    "title": "Produtos e assinaturas em abas no cardápio público",
+    "description": "O cardápio público agora separa produtos e planos de assinatura em abas quando há assinaturas disponíveis. A busca encontra produtos, serviços e assinaturas juntos, e os planos exibem frequência, valor e acesso direto à contratação.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-23"
+  },
+  {
+    "key": "2026-12-23-releases-varias-fotos",
+    "title": "Releases com várias fotos",
+    "description": "Agora é possível anexar até 5 fotos em cada release (Minha Conta → Configurações → Releases). Escolha várias de uma vez, remova ou defina qual é a capa; no detalhe, as miniaturas alternam entre as fotos. Ao enviar a release aos clientes, todas as fotos vão junto no aviso.",
+    "scopes": [
+      "portal",
+      "api"
+    ],
+    "released_at": "2026-12-23"
+  },
+  {
+    "key": "2026-12-23-cardapio-detalhe-produto-opcoes",
+    "title": "Detalhe do produto mais claro no cardápio",
+    "description": "No cardápio digital, ao abrir um produto, os grupos de opções obrigatórios mostram o selo \"Obrigatório\" e ficam com \"Pronto\" quando a escolha é feita. Se o cliente tentar adicionar sem escolher, o cardápio rola até o grupo pendente e o destaca em vermelho. O valor total no botão Adicionar não é mais cortado em telas pequenas e os botões de + e − ficaram maiores e mais fáceis de tocar.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-23"
   }
 ]

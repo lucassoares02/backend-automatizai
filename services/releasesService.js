@@ -24,19 +24,30 @@ const _webhookAuthHeader = () => {
   return `Basic ${Buffer.from(`${user}:${pass}`).toString("base64")}`;
 };
 
-const buildCustomerNoticePayload = (release) => ({
-  release: {
-    id: release.id,
-    title: release.title,
-    description: release.description,
-    image_url: release.image_url ?? null,
-    image_mimetype: release.image_url ? mimeFromUrl(release.image_url) : null,
-  },
-});
+// O fluxo de avisos envia release.image_url primeiro e depois a lista
+// "imagens" (URLs). As demais fotos vão em "imagens" para não duplicar a 1ª.
+const buildCustomerNoticePayload = (release) => {
+  const imageUrls = _imageList(release);
+  const first = imageUrls[0] ?? null;
+  return {
+    release: {
+      id: release.id,
+      title: release.title,
+      description: release.description,
+      image_url: first,
+      image_mimetype: first ? mimeFromUrl(first) : null,
+      image_urls: imageUrls,
+      images: imageUrls.map((url) => ({ url, mimetype: mimeFromUrl(url) })),
+    },
+    imagens: imageUrls.slice(1),
+  };
+};
 
 const TITLE_MAX = 160;
 const DESCRIPTION_MAX = 20000;
 const IMAGE_URL_MAX = 1000;
+// O fluxo de avisos do WhatsApp envia no máximo 5 imagens por aviso.
+const IMAGES_MAX = 5;
 const SCOPES_MAX = 10;
 const KEY_RE = /^[a-z0-9][a-z0-9._-]{2,119}$/;
 
@@ -76,6 +87,27 @@ const _validateImageUrl = (value) => {
   return url;
 };
 
+const _validateImageUrls = (value) => {
+  if (value === null) return [];
+  if (!Array.isArray(value)) throw _error("INVALID_IMAGE", "Lista de imagens inválida");
+  const urls = [...new Set(value.filter((v) => v !== null && v !== "").map(_validateImageUrl))];
+  if (urls.length > IMAGES_MAX) throw _error("INVALID_IMAGE", `Envie no máximo ${IMAGES_MAX} fotos`);
+  return urls;
+};
+
+// Fotos da release em ordem: image_urls (coluna nova) ou, sem ela, image_url.
+const _imageList = (row) => {
+  const list = Array.isArray(row?.image_urls) ? row.image_urls.filter(Boolean) : [];
+  if (list.length) return list;
+  return row?.image_url ? [row.image_url] : [];
+};
+
+const _present = (row) => {
+  if (!row) return row;
+  const imageUrls = _imageList(row);
+  return { ...row, image_url: imageUrls[0] ?? null, image_urls: imageUrls };
+};
+
 // Valida o corpo de criação (partial=false) ou edição (partial=true) e devolve
 // somente os campos aceitos.
 const validateInput = (body, { partial = false } = {}) => {
@@ -94,7 +126,15 @@ const validateInput = (body, { partial = false } = {}) => {
     if (description.length > DESCRIPTION_MAX) throw _error("INVALID_DESCRIPTION", "Descrição muito longa");
     out.description = description;
   }
-  if (input.image_url !== undefined) out.image_url = _validateImageUrl(input.image_url);
+  // image_urls (lista, ordem de exibição) tem prioridade; image_url (uma foto)
+  // continua aceito por compatibilidade. A 1ª foto é sempre a "capa" (image_url).
+  if (input.image_urls !== undefined) {
+    out.image_urls = _validateImageUrls(input.image_urls);
+    out.image_url = out.image_urls[0] ?? null;
+  } else if (input.image_url !== undefined) {
+    out.image_url = _validateImageUrl(input.image_url);
+    out.image_urls = out.image_url ? [out.image_url] : [];
+  }
   if (input.scopes !== undefined) {
     const scopes = _normalizeScopes(input.scopes);
     if (scopes === undefined) throw _error("INVALID_SCOPES", "Áreas inválidas");
@@ -179,15 +219,49 @@ const ensureSynced = (db = pool) => {
 
 const _resetSyncForTests = () => {
   _syncPromise = null;
+  _imageUrlsColumn = null;
 };
 
 // ─── CRUD ───────────────────────────────────────────────────────────────────
 
-const SELECT = `SELECT r.id, r.title, r.description, r.image_url, r.scopes, r.source, r.source_key,
+// A coluna releases.image_urls (várias fotos) pode ainda não existir no banco
+// (DB_CHANGES_NEEDED.md). Sem ela, a API segue com uma foto (image_url).
+// O resultado positivo fica em cache; o negativo é reavaliado a cada minuto.
+let _imageUrlsColumn = null; // { value, at }
+const _hasImageUrlsColumn = async (db) => {
+  if (_imageUrlsColumn && (_imageUrlsColumn.value || Date.now() - _imageUrlsColumn.at < 60000)) {
+    return _imageUrlsColumn.value;
+  }
+  let value = false;
+  try {
+    const result = await db.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'releases' AND column_name = 'image_urls'`,
+    );
+    value = result.rows.length > 0;
+  } catch (_) {
+    value = false;
+  }
+  _imageUrlsColumn = { value, at: Date.now() };
+  return value;
+};
+
+const _select = (withImages) => `SELECT r.id, r.title, r.description, r.image_url,${withImages ? " r.image_urls," : ""}
+                       r.scopes, r.source, r.source_key,
                        r.released_at, r.created_at, r.updated_at, r.created_by_user_id,
                        u.name AS created_by_name
                   FROM releases r
                   LEFT JOIN users u ON u.id = r.created_by_user_id`;
+
+// Sem a coluna nova só cabe uma foto: avisa em vez de descartar as demais.
+const _checkImagesFit = (data, withImages) => {
+  if (!withImages && (data.image_urls?.length ?? 0) > 1) {
+    throw _error(
+      "SCHEMA_OUTDATED",
+      "Para salvar mais de uma foto, aplique a alteração da tabela releases (veja DB_CHANGES_NEEDED.md)",
+    );
+  }
+};
 
 const list = async (db = pool) => {
   try {
@@ -198,19 +272,21 @@ const list = async (db = pool) => {
     console.error("[releases] Falha ao importar releases.json:", error.message);
   }
   try {
+    const withImages = await _hasImageUrlsColumn(db);
     const result = await db.query(
-      `${SELECT} WHERE r.deleted_at IS NULL ORDER BY r.released_at DESC, r.id DESC`,
+      `${_select(withImages)} WHERE r.deleted_at IS NULL ORDER BY r.released_at DESC, r.id DESC`,
     );
-    return result.rows;
+    return result.rows.map(_present);
   } catch (error) {
     throw _missingTable(error);
   }
 };
 
 const _findActive = async (db, id) => {
-  const result = await db.query(`${SELECT} WHERE r.id = $1 AND r.deleted_at IS NULL`, [id]);
+  const withImages = await _hasImageUrlsColumn(db);
+  const result = await db.query(`${_select(withImages)} WHERE r.id = $1 AND r.deleted_at IS NULL`, [id]);
   if (!result.rows[0]) throw _error("NOT_FOUND", "Release não encontrada");
-  return result.rows[0];
+  return _present(result.rows[0]);
 };
 
 // Envia os dados da release ao fluxo de avisos para clientes. O disparo é
@@ -262,12 +338,16 @@ const sendToCustomers = async (id, { db = pool, fetcher = fetch } = {}) => {
 
 const create = async (body, userId, db = pool) => {
   const data = validateInput(body);
+  const withImages = await _hasImageUrlsColumn(db);
+  _checkImagesFit(data, withImages);
   try {
+    const params = [data.title, data.description, data.image_url ?? null, data.scopes ?? [], data.released_at ?? null, userId ?? null];
+    if (withImages) params.push(data.image_urls ?? []);
     const result = await db.query(
-      `INSERT INTO releases (title, description, image_url, scopes, source, released_at, created_by_user_id)
-       VALUES ($1, $2, $3, $4, 'manual', COALESCE($5, now()), $6)
+      `INSERT INTO releases (title, description, image_url, scopes, source, released_at, created_by_user_id${withImages ? ", image_urls" : ""})
+       VALUES ($1, $2, $3, $4, 'manual', COALESCE($5, now()), $6${withImages ? ", $7" : ""})
        RETURNING id`,
-      [data.title, data.description, data.image_url ?? null, data.scopes ?? [], data.released_at ?? null, userId ?? null],
+      params,
     );
     return await _findActive(db, result.rows[0].id);
   } catch (error) {
@@ -275,13 +355,16 @@ const create = async (body, userId, db = pool) => {
   }
 };
 
-const UPDATABLE = ["title", "description", "image_url", "scopes", "released_at"];
+const UPDATABLE = ["title", "description", "image_url", "image_urls", "scopes", "released_at"];
 
 const update = async (id, body, db = pool) => {
   const data = validateInput(body, { partial: true });
+  const withImages = data.image_urls !== undefined ? await _hasImageUrlsColumn(db) : false;
+  _checkImagesFit(data, withImages);
   const sets = [];
   const params = [];
   for (const field of UPDATABLE) {
+    if (field === "image_urls" && !withImages) continue;
     if (data[field] === undefined) continue;
     params.push(data[field]);
     sets.push(`${field} = $${params.length}`);
@@ -326,5 +409,7 @@ module.exports = {
   update,
   remove,
   sendToCustomers,
+  buildCustomerNoticePayload,
+  IMAGES_MAX,
   _resetSyncForTests,
 };

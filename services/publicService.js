@@ -17,6 +17,7 @@ const { normalizePhone } = require("../helpers/phone");
 const { loadIncludedBenefits } = require("../helpers/subscriptionEntitlements");
 const { generateUniqueOrderTag } = require("../helpers/orderTag");
 const { columnExists, tableExists } = require("../helpers/schema");
+const changeForHelpers = require("../helpers/changeFor");
 const { resolveOpenStatus } = require("../helpers/openStatus");
 const {
   DEFAULT_TIMEZONE,
@@ -882,6 +883,11 @@ const _deliveryAddressSnapshot = (value) => {
   return snapshot.street && snapshot.city && snapshot.state && snapshot.zip ? snapshot : null;
 };
 
+// Troco no dinheiro: regras compartilhadas com o "Novo pedido" do painel.
+const _brl = changeForHelpers.brl;
+const _parseChangeFor = changeForHelpers.parseChangeFor;
+const _assertChangeForCoversTotal = changeForHelpers.assertChangeForCoversTotal;
+
 const createPublicOrder = async (data) => {
   const { company_id, notes, items, scheduled_for } = data;
   // O corpo pode trazer o id como string; a conferência de dono e a gravação usam o mesmo número.
@@ -918,6 +924,17 @@ const createPublicOrder = async (data) => {
   // para que o pedido nasça com "pagamento pendente" e o cliente pague online.
   const ONLINE_PROVIDERS = ["pagarme", "stripe"];
   const payment_provider = ONLINE_PROVIDERS.includes(data.payment_provider) ? data.payment_provider : null;
+
+  // Troco só vale para dinheiro (payment_methods.type = 4) sem provedor online.
+  let change_for = null;
+  const requestedChangeFor = _parseChangeFor(data.change_for);
+  if (requestedChangeFor != null && !payment_provider && payment_method_id) {
+    const pmTypeRes = await pool.query(
+      "SELECT type FROM payment_methods WHERE id = $1 AND company_id = $2",
+      [payment_method_id, company_id],
+    );
+    if (String(pmTypeRes.rows[0]?.type ?? "") === "4") change_for = requestedChangeFor;
+  }
 
   // Tipo de entrega — coluna BOOLEAN no DB (TRUE = entrega, FALSE = retirada).
   // O payload da API público continua aceitando "delivery" | "pickup".
@@ -1327,6 +1344,16 @@ const createPublicOrder = async (data) => {
       couponDiscount = redeemed.discount;
     }
     const total = Number((totalBeforeCoupon - couponDiscount).toFixed(2));
+    _assertChangeForCoversTotal(change_for, total);
+    const hasChangeFor = await columnExists("orders", "change_for");
+    // Sem a coluna (migração pendente), o troco vai nas observações do pedido
+    // para a loja não perder a informação.
+    const changeForNote = change_for != null && !hasChangeFor
+      ? `Troco para ${_brl(change_for)}`
+      : null;
+    const orderNotes = changeForNote
+      ? [notes ? String(notes).trim() : "", changeForNote].filter(Boolean).join(" — ")
+      : notes ?? null;
     const hasCouponCols =
       (await columnExists("orders", "coupon_id")) &&
       (await columnExists("orders", "coupon_discount"));
@@ -1355,7 +1382,7 @@ const createPublicOrder = async (data) => {
     const orderParams = [
       company_id,
       client_id,
-      notes ?? null,
+      orderNotes,
       subtotalOrder,
       delivery_fee,
       discount,
@@ -1388,6 +1415,11 @@ const createPublicOrder = async (data) => {
     if (hasDeliveryDistance) {
       orderParams.push(delivery_distance_meters);
       optionalColumns += ", delivery_distance_meters";
+      optionalPlaceholders += `, $${orderParams.length}`;
+    }
+    if (hasChangeFor) {
+      orderParams.push(change_for);
+      optionalColumns += ", change_for";
       optionalPlaceholders += `, $${orderParams.length}`;
     }
     if (hasCouponCols) {
@@ -1537,6 +1569,7 @@ const changePendingOnlinePaymentMethod = async ({
     throw Object.assign(new Error("A troca de pagamento está indisponível no momento."), { status: 503 });
   }
 
+  const hasChangeForCol = await columnExists("orders", "change_for");
   const db = await pool.connect();
   try {
     await db.query("BEGIN");
@@ -1623,9 +1656,10 @@ const changePendingOnlinePaymentMethod = async ({
       if (changeableOffline) {
         // Presencial -> presencial: só troca o método. O pedido já não tem taxa
         // de serviço nem provedor; mantém o status atual (não regride o fluxo).
+        // O troco informado valia para a forma anterior: a troca limpa o valor.
         const swapped = await db.query(
           `UPDATE orders
-           SET payment_method_id = $2, updated_at = now()
+           SET payment_method_id = $2, updated_at = now()${hasChangeForCol ? ", change_for = NULL" : ""}
            WHERE id = $1
            RETURNING id, payment_method_id, total`,
           [order.id, Number(paymentMethodId)],
@@ -1684,7 +1718,7 @@ const changePendingOnlinePaymentMethod = async ({
       const newTotal = Number((Number(order.total || 0) + fee).toFixed(2));
       const promoted = await db.query(
         `UPDATE orders
-         SET payment_provider = 'pagarme',
+         SET payment_provider = 'pagarme',${hasChangeForCol ? " change_for = NULL," : ""}
              online_payment_method = $2,
              payment_method_id = NULL,
              service_fee = $3,
@@ -1754,6 +1788,7 @@ const _PUBLIC_ORDER_SELECT = `
       FROM company_addresses ca WHERE ca.company_id = o.company_id ORDER BY ca.id DESC LIMIT 1
     ) AS company_address,
     o.payment_method_id,
+    (to_jsonb(o)->>'change_for')::numeric AS change_for,
     pm.label AS payment_method_label, pm.type AS payment_method_type,
     COALESCE(
       (
@@ -2087,4 +2122,7 @@ module.exports = {
   findPublicOrdersByPhone,
   findPublicOrdersByUserId,
   listPublicRestaurants,
+  // Regras do troco (dinheiro), expostas para testes.
+  _parseChangeFor,
+  _assertChangeForCoversTotal,
 };

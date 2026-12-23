@@ -10,6 +10,12 @@ const productOptionsService = require("./productOptionsService");
 const { generateUniqueOrderTag } = require("../helpers/orderTag");
 const { columnExists, tableExists } = require("../helpers/schema");
 const { assertIdsBelongToCompany } = require("../helpers/tenantOwnership");
+const {
+  CASH_PAYMENT_TYPE,
+  parseChangeFor,
+  assertChangeForCoversTotal,
+  notesWithChangeFor,
+} = require("../helpers/changeFor");
 const STATUS_IN_PROGRESS = [1, 2, 3, 4, 8];
 const STATUS_COMPLETED = [5, 9];
 const STATUS_CANCELLED = [6, 7];
@@ -399,6 +405,18 @@ const create = async (data) => {
   const items = await _resolvePanelItems(data.items);
   const subtotal = items.reduce((sum, i) => sum + Number(i.subtotal), 0);
 
+  // Troco: só no pagamento em dinheiro (payment_methods.type = 4) cobrado na
+  // entrega. Online ou "já efetuado" não tem troco — o valor é ignorado.
+  let change_for = null;
+  const requestedChangeFor = parseChangeFor(data.change_for);
+  if (requestedChangeFor != null && !onlineMethod && !alreadyPaid && payment_method_id) {
+    const pmTypeRes = await pool.query(
+      "SELECT type FROM payment_methods WHERE id = $1 AND company_id = $2",
+      [payment_method_id, company_id],
+    );
+    if (String(pmTypeRes.rows[0]?.type ?? "") === CASH_PAYMENT_TYPE) change_for = requestedChangeFor;
+  }
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -430,6 +448,12 @@ const create = async (data) => {
       (subtotal + delivery_fee - manualDiscount - couponDiscount + service_fee).toFixed(2),
     );
     const initialStatus = payment_provider ? 10 : 1;
+    assertChangeForCoversTotal(change_for, total);
+    // Sem a coluna (DB #45 pendente), o troco vai nas observações do pedido.
+    const hasChangeForCol = change_for != null && (await columnExists("orders", "change_for"));
+    const orderNotes = change_for != null && !hasChangeForCol
+      ? notesWithChangeFor(notes, change_for)
+      : notes ?? null;
 
     // Colunas de cupom são opcionais no schema (mesmo critério do fluxo público).
     const hasCouponCols =
@@ -442,7 +466,7 @@ const create = async (data) => {
       "delivery_type", "scheduled_for", "tag",
     ];
     const values = [
-      company_id, client_id, initialStatus, notes ?? null, subtotal, delivery_fee,
+      company_id, client_id, initialStatus, orderNotes, subtotal, delivery_fee,
       manualDiscount, total, payment_method_id ?? null, delivery_address ?? null,
       delivery_type ?? null, scheduledFor, tag,
     ];
@@ -461,6 +485,10 @@ const create = async (data) => {
     if (hasCouponCols) {
       columns.push("coupon_id", "coupon_discount");
       values.push(couponId, couponDiscount);
+    }
+    if (hasChangeForCol) {
+      columns.push("change_for");
+      values.push(change_for);
     }
     const placeholders = values.map((_, i) => `$${i + 1}`).join(", ");
     const orderRes = await client.query(

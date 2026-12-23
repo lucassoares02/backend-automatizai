@@ -89,7 +89,7 @@ test("listagem sem a tabela responde TABLE_MISSING e tenta importar de novo depo
     ["FROM releases", { rows: [{ id: 1, title: "A" }] }],
   ]);
   const rows = await service.list(ok);
-  assert.deepEqual(rows, [{ id: 1, title: "A" }]);
+  assert.deepEqual(rows, [{ id: 1, title: "A", image_url: null, image_urls: [] }]);
   assert.ok(ok.calls.some(([sql]) => sql.includes("INSERT INTO releases")), "deve reimportar após a falha");
   assert.ok(ok.calls.some(([sql]) => sql.includes("deleted_at IS NULL")));
   service._resetSyncForTests();
@@ -166,7 +166,10 @@ test("envio aos clientes chama o webhook com os dados e imagem da release", asyn
       description: "Detalhes",
       image_url: "https://cdn.test/release.png",
       image_mimetype: "image/png",
+      image_urls: ["https://cdn.test/release.png"],
+      images: [{ url: "https://cdn.test/release.png", mimetype: "image/png" }],
     },
+    imagens: [],
   });
   } finally {
     if (prevUser === undefined) delete process.env.WEBHOOK_N8N_USER; else process.env.WEBHOOK_N8N_USER = prevUser;
@@ -194,7 +197,9 @@ test("envio sem imagem manda image_url e image_mimetype nulos e usa Basic Auth d
     });
     assert.equal(request.headers.Authorization, `Basic ${Buffer.from("u:p").toString("base64")}`);
     const body = JSON.parse(request.body);
-    assert.deepEqual(Object.keys(body), ["release"]);
+    assert.deepEqual(Object.keys(body), ["release", "imagens"]);
+    assert.deepEqual(body.imagens, []);
+    assert.deepEqual(body.release.image_urls, []);
     assert.equal(body.release.image_url, null);
     assert.equal(body.release.image_mimetype, null);
   } finally {
@@ -268,4 +273,72 @@ test("erro do webhook repassa o motivo devolvido pelo n8n", async () => {
     if (prevUser === undefined) delete process.env.WEBHOOK_N8N_USER; else process.env.WEBHOOK_N8N_USER = prevUser;
     if (prevPass === undefined) delete process.env.WEBHOOK_N8N_PASS; else process.env.WEBHOOK_N8N_PASS = prevPass;
   }
+});
+
+// ─── Várias fotos (releases.image_urls) ─────────────────────────────────────
+
+const withColumn = (handlers) =>
+  fakeDb([["information_schema.columns", { rows: [{ "?column?": 1 }] }], ...handlers]);
+
+test("image_urls valida URLs, remove repetidas e limita a quantidade", () => {
+  const out = service.validateInput({
+    title: "t",
+    description: "d",
+    image_urls: ["https://a/1.png", "https://a/2.jpg", "https://a/1.png", ""],
+  });
+  assert.deepEqual(out.image_urls, ["https://a/1.png", "https://a/2.jpg"]);
+  assert.equal(out.image_url, "https://a/1.png");
+  assert.throws(() => service.validateInput({ title: "t", description: "d", image_urls: ["http://a/1.png"] }), { code: "INVALID_IMAGE" });
+  assert.throws(() => service.validateInput({ title: "t", description: "d", image_urls: "https://a/1.png" }), { code: "INVALID_IMAGE" });
+  const many = Array.from({ length: service.IMAGES_MAX + 1 }, (_, i) => `https://a/${i}.png`);
+  assert.throws(() => service.validateInput({ title: "t", description: "d", image_urls: many }), { code: "INVALID_IMAGE" });
+  assert.deepEqual(service.validateInput({ image_urls: [] }, { partial: true }), { image_urls: [], image_url: null });
+});
+
+test("criação grava image_urls e a 1ª foto como image_url quando a coluna existe", async () => {
+  service._resetSyncForTests();
+  const row = { id: 5, title: "T", description: "D", image_url: "https://a/1.png", image_urls: ["https://a/1.png", "https://a/2.png"] };
+  const db = withColumn([
+    ["INSERT INTO releases", { rows: [{ id: 5 }] }],
+    ["FROM releases", { rows: [row] }],
+  ]);
+  const out = await service.create({ title: "T", description: "D", image_urls: ["https://a/1.png", "https://a/2.png"] }, 3, db);
+  const [sql, params] = db.calls.find(([q]) => q.includes("INSERT INTO releases"));
+  assert.match(sql, /image_urls\)/);
+  assert.equal(params[2], "https://a/1.png");
+  assert.deepEqual(params[6], ["https://a/1.png", "https://a/2.png"]);
+  assert.deepEqual(out.image_urls, ["https://a/1.png", "https://a/2.png"]);
+  service._resetSyncForTests();
+});
+
+test("sem a coluna image_urls: 1 foto funciona e várias respondem SCHEMA_OUTDATED", async () => {
+  service._resetSyncForTests();
+  const db = fakeDb([
+    ["information_schema.columns", { rows: [] }],
+    ["UPDATE releases", { rows: [{ id: 4 }] }],
+    ["FROM releases", { rows: [{ id: 4, title: "T", description: "D", image_url: "https://a/1.png" }] }],
+  ]);
+  const out = await service.update(4, { image_urls: ["https://a/1.png"] }, db);
+  const [sql] = db.calls.find(([q]) => q.includes("UPDATE releases"));
+  assert.match(sql, /SET image_url = \$1, updated_at = now\(\)/);
+  assert.deepEqual(out.image_urls, ["https://a/1.png"]);
+  await assert.rejects(
+    service.update(4, { image_urls: ["https://a/1.png", "https://a/2.png"] }, db),
+    { code: "SCHEMA_OUTDATED" },
+  );
+  service._resetSyncForTests();
+});
+
+test("aviso aos clientes manda a 1ª foto em release.image_url e as demais em imagens", () => {
+  const body = service.buildCustomerNoticePayload({
+    id: 1,
+    title: "T",
+    description: "D",
+    image_url: "https://a/1.png",
+    image_urls: ["https://a/1.png", "https://a/2.jpg", "https://a/3.webp"],
+  });
+  assert.equal(body.release.image_url, "https://a/1.png");
+  assert.equal(body.release.image_mimetype, "image/png");
+  assert.deepEqual(body.imagens, ["https://a/2.jpg", "https://a/3.webp"]);
+  assert.equal(body.release.images.length, 3);
 });
