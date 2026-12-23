@@ -455,12 +455,18 @@ const applyPackage = async (companyId, pack, { applyCompany = true } = {}) => {
           ...new Set((Array.isArray(item.dietary_restrictions) ? item.dietary_restrictions : []).map(resolveSelo).filter(Boolean)),
         ];
 
+        const images = (Array.isArray(item.images) ? item.images : [])
+          .map((img) => (typeof img === "string" ? img : img?.url))
+          .filter(_isHttpUrl);
+
+        // A capa (image_url) é a 1ª foto da galeria: é ela que a lista da gestão e o
+        // cardápio público exibem — igual ao cadastro manual (_resolveCover).
         const inserted = await client.query(
           `INSERT INTO menu_items
              (company_id, category_id, name, description, price, price_type, sku, display_order,
               item_type, available, featured, prep_time_minutes, preorder_only, preorder_lead_days,
-              dietary_restrictions)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'product', $9, $10, $11, $12, $13, $14)
+              dietary_restrictions, image_url)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'product', $9, $10, $11, $12, $13, $14, $15)
            RETURNING id`,
           [
             companyId,
@@ -477,14 +483,12 @@ const applyPackage = async (companyId, pack, { applyCompany = true } = {}) => {
             preorderOnly,
             null,
             itemSelos.length ? itemSelos : null,
+            images[0] ? String(images[0]).slice(0, 1000) : null,
           ],
         );
         const itemId = inserted.rows[0].id;
         summary.items_created++;
 
-        const images = (Array.isArray(item.images) ? item.images : [])
-          .map((img) => (typeof img === "string" ? img : img?.url))
-          .filter(_isHttpUrl);
         for (let pi = 0; pi < images.length; pi++) {
           await client.query("INSERT INTO menu_item_images (menu_item_id, url, position) VALUES ($1, $2, $3)", [itemId, images[pi], pi]);
           summary.images_created++;

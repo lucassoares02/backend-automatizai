@@ -317,6 +317,28 @@ test("gravação reusa categoria, resolve selo e SKU e só preenche dados vazios
   });
 });
 
+test("1ª foto importada vira a capa (image_url) e a galeria fica completa", async () => {
+  const fotos = ["https://cdn.exemplo.com/a.jpeg", "https://cdn.exemplo.com/b.jpeg"];
+  const p = pack({
+    categories: [
+      { ref: "c1", name: "Doces", sort_order: 1, items: [
+        item({ option_groups: [], dietary_restrictions: [], images: [fotos[0], { url: fotos[1] }] }),
+        item({ ref: "i2", name: "Sem foto", sku: "SF", option_groups: [], dietary_restrictions: [], images: [] }),
+      ] },
+    ],
+  });
+  await withFakeClient(baseAnswers(), async (calls) => {
+    const summary = await service.applyPackage(7, p);
+    const items = calls.filter((c) => c.sql.startsWith("INSERT INTO menu_items"));
+    assert.match(items[0].sql, /dietary_restrictions, image_url\)/);
+    assert.equal(items[0].params[14], fotos[0]);
+    assert.equal(items[1].params[14], null);
+    const gallery = calls.filter((c) => c.sql.startsWith("INSERT INTO menu_item_images"));
+    assert.deepEqual(gallery.map((c) => c.params[1]), fotos);
+    assert.equal(summary.images_created, 2);
+  });
+});
+
 test("produto sem preço bloqueia a gravação antes de abrir transação", async () => {
   const p = pack({ categories: [{ name: "Doces", items: [item({ ref: "i6", name: "Pudim", price: null })] }] });
   await withFakeClient(baseAnswers(), async (calls) => {

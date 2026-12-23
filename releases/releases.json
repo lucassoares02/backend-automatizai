@@ -469,5 +469,16 @@
       "portal"
     ],
     "released_at": "2026-12-22"
+  },
+  {
+    "key": "2026-12-23-importacao-fotos-capa",
+    "title": "Fotos do cardápio importado aparecem na lista e no cardápio online",
+    "description": "Os produtos importados (inclusive do iFood) agora ficam com a primeira foto como capa. Ela aparece na lista de produtos da gestão, no app e no cardápio online do cliente, e não só ao abrir o produto para editar. Isso vale também para os produtos que já tinham sido importados.",
+    "scopes": [
+      "api",
+      "portal",
+      "mobile"
+    ],
+    "released_at": "2026-12-23"
   }
 ]

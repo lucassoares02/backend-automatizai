@@ -164,6 +164,15 @@ const _extrasSelect = async (alias = "mi") => {
   return `${images}, ${professionals}, ${related}, ${relatedDiscounts}, ${subscriptionItems}, ${subscriptionLimits}`;
 };
 
+// Sem capa (image_url), usa a 1ª foto da galeria — itens importados antes da
+// correção da importação ficaram só com a galeria.
+const _withCover = (row) => {
+  if (row && !row.image_url && Array.isArray(row.images) && row.images[0]?.url) {
+    row.image_url = row.images[0].url;
+  }
+  return row;
+};
+
 // Substitui a galeria do item pela lista recebida (ordem = posição).
 const _syncImages = async (client, itemId, urls) => {
   if (urls === null || !(await tableExists("menu_item_images"))) return;
@@ -341,7 +350,7 @@ const findAll = async () => {
 const find = async (id) => {
   const extras = await _extrasSelect();
   const result = await pool.query(`SELECT mi.*, ${extras} FROM menu_items mi WHERE mi.id = $1`, [id]);
-  return result.rows[0] || null;
+  return _withCover(result.rows[0]) || null;
 };
 
 const findByCompany = async (id) => {
@@ -360,7 +369,7 @@ const findByCompany = async (id) => {
        COALESCE(mi.display_order, mi.id) DESC`,
     [id],
   );
-  return result.rows || null;
+  return result.rows ? result.rows.map(_withCover) : null;
 };
 
 // O cardápio público mostra o nome da categoria do produto, então ela precisa ser da mesma empresa.

@@ -68,6 +68,13 @@ const _hasProfessionalsSchema = async () => {
   return professionals && links;
 };
 
+// Capa do item: image_url ou, sem ela, a 1ª foto da galeria (itens importados
+// antes da correção que passou a gravar a capa ficaram só com a galeria).
+const _coverSelect = (hasImages) => (hasImages
+  ? `COALESCE(NULLIF(mi.image_url, ''), (SELECT img.url FROM menu_item_images img
+       WHERE img.menu_item_id = mi.id ORDER BY img.position, img.id LIMIT 1)) AS image_url`
+  : "mi.image_url");
+
 // Vitrine de assinaturas (Fase 3). Só aparece com a liberação geral
 // (SUBSCRIPTIONS_RELEASED=true) ou com a loja em SUBSCRIPTIONS_PREVIEW_COMPANY_IDS,
 // a migration aplicada e o recebedor da loja ativo — sem ele a contratação
@@ -77,7 +84,7 @@ const _listPublicSubscriptions = async (companyId, { pagarmeEnabled, hasImages }
   if (!(await columnExists("menu_items", "subscription_enabled"))) return [];
   const itemType = await columnExists("menu_items", "item_type");
   const r = await pool.query(
-    `SELECT mi.id, mi.name, mi.description, mi.price, mi.image_url,
+    `SELECT mi.id, mi.name, mi.description, mi.price, ${_coverSelect(hasImages)},
             ${itemType ? "mi.item_type" : "'product'::text AS item_type"},
             ${hasImages
     ? `COALESCE((SELECT json_agg(img.url ORDER BY img.position, img.id)
@@ -323,7 +330,7 @@ const getCompanyPublicMenu = async (companyRef, customer = {}) => {
   ].join(", ") + ",";
 
   const menuRes = await pool.query(
-    `SELECT mi.id, mi.name, mi.description, mi.price, mi.image_url, mi.category_id,
+    `SELECT mi.id, mi.name, mi.description, mi.price, ${_coverSelect(hasImages)}, mi.category_id,
             mi.prep_time_minutes, mi.featured, ${stockSelect} ${selosSelect} ${preorderSelect}
             ${imagesSelect} ${serviceSelect}
             mc.name AS category_name, mc.sort_order AS cat_sort,
