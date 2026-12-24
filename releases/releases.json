@@ -613,5 +613,23 @@
       "portal"
     ],
     "released_at": "2026-12-23"
+  },
+  {
+    "key": "2026-12-23-cardapio-gesto-voltar",
+    "title": "Gesto de voltar no cardápio digital",
+    "description": "No celular, o gesto ou botão de voltar dentro do cardápio agora volta para a tela anterior (fecha a ficha do produto, a busca, a sacola, o checkout etc.) em vez de fechar o cardápio. Na tela inicial do cardápio, o voltar continua funcionando como antes.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-23"
+  },
+  {
+    "key": "2026-12-23-mobile-planos-assinatura",
+    "title": "Planos de assinatura no app",
+    "description": "No app, a tela \"Assinatura\" (em Mais) ganhou as abas Planos e Assinantes, como no portal. Em Planos você cria e edita planos com cobrança recorrente (semanal, mensal ou anual, com ou sem prazo, limite de usos para serviços e itens incluídos com unidades grátis por ciclo) e vê o custo estimado das taxas. Também dá para ativar ou desativar um plano, ver os assinantes de cada um e excluir planos sem assinantes em aberto. Os planos não aparecem mais no Cardápio do app.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-23"
   }
 ]
