@@ -631,5 +631,15 @@
       "mobile"
     ],
     "released_at": "2026-12-23"
+  },
+  {
+    "key": "2026-12-25-admin-empresas-faturamento",
+    "title": "Painel de empresas para admins",
+    "description": "Admins do sistema ganharam a tela \"Empresas\" no menu do portal: lista todas as lojas com faturamento, quantidade de pedidos, ticket médio e último pedido, com totais gerais, busca, ordenação e filtro por período (hoje, 7 dias, 30 dias, este mês, todo o período ou personalizado). Ao clicar numa loja, abre o detalhe da operação: faturamento por dia ou mês, pedidos por status, formas de pagamento, origem, entrega x retirada, mais vendidos, pedidos recentes, cadastro, usuários vinculados e um atalho para entrar na loja. Cancelados e pagamentos online pendentes não entram no faturamento.",
+    "scopes": [
+      "api",
+      "portal"
+    ],
+    "released_at": "2026-12-25"
   }
 ]

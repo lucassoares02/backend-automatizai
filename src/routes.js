@@ -19,6 +19,7 @@ const payment_methods = require("../controllers/payment_methodsController");
 const connections = require("../controllers/connectionsController");
 const adminFlows = require("../controllers/adminFlowsController");
 const adminStores = require("../controllers/adminStoresController");
+const adminCompaniesOverview = require("../controllers/adminCompaniesOverviewController");
 const releases = require("../controllers/releasesController");
 const aiIgnoredPhoneNumbers = require("../controllers/aiIgnoredPhoneNumbersController");
 const additional_info = require("../controllers/additional_infoController");
@@ -275,6 +276,10 @@ router.delete("/admin/stores/:companyId", authMiddleware, requireSystemAdminUser
 router.get("/admin/users", authMiddleware, requireSystemAdminUser, adminStores.listActiveUsers);
 // Exclui só a conta do usuário; empresas e dados delas permanecem.
 router.delete("/admin/users/:userId", authMiddleware, requireSystemAdminUser, adminStores.deleteUser);
+// Somente admin do sistema (usuário, não API Key): faturamento e pedidos de todas
+// as empresas no período (?from=YYYY-MM-DD&to=YYYY-MM-DD; sem datas = histórico).
+router.get("/admin/companies/overview", authMiddleware, requireSystemAdminUser, adminCompaniesOverview.list);
+router.get("/admin/companies/:companyId/overview", authMiddleware, requireSystemAdminUser, adminCompaniesOverview.detail);
 // Somente admin do sistema (usuário, não API Key): releases do sistema (o que foi
 // implementado). As automáticas vêm de api/releases/releases.json.
 router.get("/admin/releases", authMiddleware, requireSystemAdminUser, releases.list);
