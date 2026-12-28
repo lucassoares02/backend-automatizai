@@ -650,5 +650,50 @@
       "mobile"
     ],
     "released_at": "2026-12-28"
+  },
+  {
+    "key": "2026-12-28-mobile-endereco-busca-primeiro",
+    "title": "Endereço da loja no app: comece pela busca",
+    "description": "No app, quando a loja ainda não tem endereço, a tela \"Endereço da loja\" mostra só o campo de busca. Ao escolher um resultado, os dados do endereço aparecem já preenchidos para você conferir e completar (número, complemento, CEP). Se não encontrar o endereço, toque em \"Preencher manualmente\".",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-28"
+  },
+  {
+    "key": "2026-12-28-mobile-cor-da-marca-seletor",
+    "title": "Cor da marca no app: escolha qualquer cor",
+    "description": "No app, a cor da marca agora pode ser qualquer cor: use o seletor (tom, saturação e brilho), digite o código hexadecimal (ex.: F4511E) ou toque em uma das cores prontas. O app também sugere a cor mais presente na sua logo — a sugestão se atualiza sempre que você troca a logo e pode ser aplicada com um toque em \"Usar\".",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-28"
+  },
+  {
+    "key": "2026-12-28-mobile-link-cardapio-informacoes-loja",
+    "title": "Link do cardápio em \"Informações da loja\" no app",
+    "description": "No app, a tela \"Informações da loja\" mostra, logo abaixo do nome, o link do seu cardápio para copiar e compartilhar. Ao mudar o nome da loja, o app já propõe o link novo e avisa que o link anterior deixa de funcionar — você pode aceitar, manter o link atual ou escolher outro endereço em \"Alterar link\".",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-28"
+  },
+  {
+    "key": "2026-12-28-mobile-cupom-mascara-dinheiro",
+    "title": "Valores em reais formatados no cadastro de cupom do app",
+    "description": "No app, ao criar ou editar um cupom, os campos \"Teto do desconto\" e \"Pedido mínimo\" agora formatam o valor em reais enquanto você digita (ex.: 1.250,00), como numa maquininha.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-28"
+  },
+  {
+    "key": "2026-12-28-mobile-pedido-abrir-no-mapa",
+    "title": "Abrir o endereço do cliente no mapa pelo app",
+    "description": "No app, no detalhe de um pedido para entrega, o endereço do cliente agora tem o botão \"Abrir no mapa\", que abre o local direto no Google Maps.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-28"
   }
 ]
