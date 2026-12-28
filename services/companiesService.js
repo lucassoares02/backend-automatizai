@@ -188,4 +188,23 @@ const markOnboardingCompleted = async (companyId) => {
   return result.rows[0] || null;
 };
 
-module.exports = { find, findId, findAllCompanies, findProvidersCity, update, getOpenStatus, setOpenStatus, markOnboardingCompleted };
+// Marca que o lojista já viu o card "loja pronta para vender" do app (uma
+// única vez, preserva a data original). Fica no servidor para o card não
+// voltar depois de reinstalar o app. Sem a coluna (DB_CHANGES_NEEDED.md),
+// não faz nada e responde `applied: false`.
+const markSetupReadySeen = async (companyId) => {
+  if (!(await columnExists("companies", "setup_ready_card_seen_at"))) {
+    const exists = await pool.query("SELECT id FROM companies WHERE id = $1", [companyId]);
+    return exists.rows[0] ? { id: exists.rows[0].id, applied: false } : null;
+  }
+  const result = await pool.query(
+    `UPDATE companies
+        SET setup_ready_card_seen_at = COALESCE(setup_ready_card_seen_at, now())
+      WHERE id = $1
+      RETURNING id, setup_ready_card_seen_at`,
+    [companyId],
+  );
+  return result.rows[0] ? { ...result.rows[0], applied: true } : null;
+};
+
+module.exports = { find, findId, findAllCompanies, findProvidersCity, update, getOpenStatus, setOpenStatus, markOnboardingCompleted, markSetupReadySeen };

@@ -127,4 +127,16 @@ const markOnboardingCompleted = async (req, res) => {
   }
 };
 
-module.exports = { find, findId, findAll, findProvidersCity, update, getOpenStatus, setOpenStatus, markOnboardingCompleted };
+const markSetupReadySeen = async (req, res) => {
+  const companyId = Number(req.params.companyId);
+  try {
+    const updated = await service.markSetupReadySeen(companyId);
+    if (!updated) return res.status(404).json({ error: "Empresa não encontrada" });
+    return res.status(200).json(updated);
+  } catch (error) {
+    console.error("Error marking setup ready card as seen:", error);
+    return res.status(500).json({ error: "Failed to mark setup ready card as seen" });
+  }
+};
+
+module.exports = { find, findId, findAll, findProvidersCity, update, getOpenStatus, setOpenStatus, markOnboardingCompleted, markSetupReadySeen };

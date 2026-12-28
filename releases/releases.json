@@ -641,5 +641,14 @@
       "portal"
     ],
     "released_at": "2026-12-25"
+  },
+  {
+    "key": "2026-12-28-mobile-dados-da-loja-onboarding",
+    "title": "Dados da loja no app: edite sem sair da tela",
+    "description": "No app, a etapa \"Dados da loja\" do início ficou mais simples: trocar a logo, o banner, a cor ou as informações não leva mais você de volta para a tela inicial a cada alteração. Quando terminar, toque em \"Concluir\" (o botão mostra o que ainda falta). A cor da marca agora é opcional — logo e banner bastam para concluir a etapa.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-28"
   }
 ]

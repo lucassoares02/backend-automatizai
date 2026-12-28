@@ -149,6 +149,7 @@ router.patch("/companies", authMiddleware, authorizeCompanyBody("id"), companies
 router.get("/companies/:companyId/open-status", authMiddleware, authorizeCompanyParam("companyId"), companies.getOpenStatus);
 router.patch("/companies/:companyId/open-status", authMiddleware, authorizeCompanyParam("companyId"), companies.setOpenStatus);
 router.patch("/companies/:companyId/onboarding-completed", authMiddleware, authorizeCompanyParam("companyId"), companies.markOnboardingCompleted);
+router.patch("/companies/:companyId/setup-ready-seen", authMiddleware, authorizeCompanyParam("companyId"), companies.markSetupReadySeen);
 router.get("/companies/:company", authMiddleware, authorizeCompanyParam("company"), companies.findId);
 router.get("/providers/city/:company", authMiddleware, authorizeCompanyParam("company"), companies.findProvidersCity);
 
