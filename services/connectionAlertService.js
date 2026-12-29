@@ -19,7 +19,13 @@ const forwardConnectionUpdate = async (instance, data, { retryDelays = RETRY_DEL
     const state = String(data?.state ?? "").toLowerCase();
     if (!instance || !FORWARDED_STATES.has(state)) return false;
 
-    const credentials = `${process.env.WEBHOOK_N8N_USER}:${process.env.WEBHOOK_N8N_PASS}`;
+    const user = process.env.WEBHOOK_N8N_USER;
+    const pass = process.env.WEBHOOK_N8N_PASS;
+    if (!user || !pass) {
+      console.error(`Erro ao enviar webhook ${WEBHOOK_PATH}: WEBHOOK_N8N_USER/WEBHOOK_N8N_PASS não configurados no ambiente da API.`);
+      return false;
+    }
+    const credentials = `${user}:${pass}`;
     const request = {
       method: "POST",
       headers: {

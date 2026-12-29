@@ -50,3 +50,15 @@ test("erro de rede também é tratado sem lançar", async () => {
   });
   assert.equal(calls, 2);
 });
+
+test("sem credenciais no ambiente não chama o n8n", async () => {
+  const user = process.env.WEBHOOK_N8N_USER;
+  delete process.env.WEBHOOK_N8N_USER;
+  try {
+    await withFetch(async () => assert.fail("não deveria chamar o n8n"), async () => {
+      assert.equal(await forwardConnectionUpdate("loja-1", { state: "close" }), false);
+    });
+  } finally {
+    process.env.WEBHOOK_N8N_USER = user;
+  }
+});
