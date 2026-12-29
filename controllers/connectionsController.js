@@ -3,6 +3,7 @@ const evolution = require("../services/evolutionService");
 const n8n = require("../services/n8nService");
 const googleService = require("../services/googleService");
 const messageQueue = require("../services/messageQueueService");
+const connectionAlert = require("../services/connectionAlertService");
 
 /**
  * Get all Connections for a company
@@ -278,6 +279,8 @@ const webhook = async (req, res) => {
     if (ev === "CONNECTION_UPDATE") {
       const state = data?.state;
       if (state) {
+        // Não espera nem lança: avisa o dono (via n8n) quando o WhatsApp cai.
+        connectionAlert.forwardConnectionUpdate(instance, data);
         await service.updateStatusByInstance(instance, state);
       }
     } else if (ev === "MESSAGES_UPSERT") {

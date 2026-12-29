@@ -747,5 +747,32 @@
       "api"
     ],
     "released_at": "2026-12-29"
+  },
+  {
+    "key": "2026-12-29-campanhas-comunicados",
+    "title": "Campanhas agora servem também para comunicados",
+    "description": "Quer avisar sobre um feriado, um horário novo ou uma novidade da sua loja? Agora a campanha não precisa ter produto: escreva o título, o texto e, se quiser, envie uma imagem.\n\nProdutos com desconto e combos continuam disponíveis em \"Adicionar produtos e ofertas\", quando fizer sentido. O formulário também ficou mais organizado, em etapas: mensagem, público e envio.\n\nOnde: Marketing → Campanhas → Nova campanha.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-29"
+  },
+  {
+    "key": "2026-12-29-notificacoes-por-etapa-abas",
+    "title": "Notificações por etapa mais organizadas",
+    "description": "A tela de notificações do WhatsApp ficou mais clara: as mensagens das etapas do pedido e as de agendamento agora ficam em abas separadas, agrupadas por assunto (andamento, confirmação, cancelamentos).\n\nCada mensagem mostra quando é enviada e uma prévia do texto. Toque em \"Editar\" para alterar e insira variáveis como {cliente} ou {data} com um toque. Também dá para ativar ou desativar todas de uma vez, e o botão Salvar avisa quando há alterações pendentes.\n\nOnde: Pedidos → Notificações por etapa.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-29"
+  },
+  {
+    "key": "2026-12-29-campanhas-comunicados-app",
+    "title": "Comunicados pelas campanhas também no app",
+    "description": "No app, a campanha também não precisa mais ter produto: dá para mandar só um comunicado, como aviso de feriado, horário novo ou novidade da loja, com título, texto e imagem opcional.\n\nProdutos com desconto, combo e a validade da oferta ficam em \"Adicionar produtos e ofertas\", que você abre só quando quiser. Na lista, campanhas sem ofertas aparecem como \"Comunicado\".\n\nOnde: app → Campanhas → Nova campanha.",
+    "scopes": [
+      "mobile"
+    ],
+    "released_at": "2026-12-29"
   }
 ]
