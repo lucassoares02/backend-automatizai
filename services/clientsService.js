@@ -2,6 +2,17 @@ const pool = require("../db");
 const identityService = require("./identityService");
 const reviewsService = require("./reviewsService");
 const { n8nUrlWebhook } = require("./evolutionService");
+const { columnExists } = require("../helpers/schema");
+const { parseBirthDate, withBirthDate } = require("../helpers/birthDate");
+
+// Aniversário (clients.birth_date, opcional — DB_CHANGES_NEEDED.md "Aniversário
+// do cliente"). `undefined` = não mexe; vazio = apaga. Sem a coluna, ignora.
+const _saveBirthDate = async (id, raw) => {
+  if (raw === undefined) return;
+  const value = parseBirthDate(raw, { strict: true });
+  if (!(await columnExists("clients", "birth_date"))) return;
+  await pool.query("UPDATE clients SET birth_date = $2 WHERE id = $1", [id, value]);
+};
 
 const findAllWithStats = async (companyId, search = "", filter = "all") => {
   const searchParam = search.trim() ? `%${search.trim()}%` : "";
@@ -49,7 +60,7 @@ const findAllWithStats = async (companyId, search = "", filter = "all") => {
     LIMIT 200
   `;
   const result = await pool.query(query, [companyId, searchParam]);
-  return result.rows;
+  return result.rows.map(withBirthDate);
 };
 
 const getSummary = async (companyId) => {
@@ -128,7 +139,7 @@ const getDetails = async (clientId) => {
     GROUP BY c.id, cs.total_orders, cs.total_spent, cs.avg_ticket, cs.max_order,
              cs.last_order_at, cs.first_order_at, cs.cancelled_orders
   `, [clientId]);
-  const row = result.rows[0] || null;
+  const row = withBirthDate(result.rows[0] || null);
   if (!row) return null;
   // Avaliações feitas por este cliente (tolerante à ausência da tabela).
   row.reviews = await reviewsService.findByClient(clientId);
@@ -137,7 +148,7 @@ const getDetails = async (clientId) => {
 
 const find = async (id) => {
   const result = await pool.query("SELECT * FROM clients WHERE id = $1", [id]);
-  return result.rows[0] || null;
+  return withBirthDate(result.rows[0] || null);
 };
 
 const create = async (data) => {
@@ -146,13 +157,16 @@ const create = async (data) => {
   // Sem telefone não há como resolver identidade → client "solto" (user_id NULL).
   // A constraint parcial uq_client_company_user ignora user_id NULL, então é permitido.
   // Endereço NÃO mora mais em clients (removido na FASE E); vive em user_addresses.
+  // Valida antes de gravar qualquer coisa.
+  parseBirthDate(data.birth_date, { strict: true });
   if (!phone) {
     const result = await pool.query(
       `INSERT INTO clients (company_id, name, phone, note)
        VALUES ($1, $2, NULL, $3) RETURNING *`,
       [company_id, name ?? "Cliente", data.note ?? null],
     );
-    return result.rows[0];
+    await _saveBirthDate(result.rows[0].id, data.birth_date);
+    return await find(result.rows[0].id);
   }
 
   // Resolve/cria a identidade global e o client (company_id, user_id) — o mesmo
@@ -168,8 +182,9 @@ const create = async (data) => {
   return await update({ id: client.id, ...data });
 };
 
-const update = async ({ id, name, phone, note }) => {
-  // Endereço saiu de clients (FASE E) → só nome/telefone/nota aqui.
+const update = async ({ id, name, phone, note, birth_date }) => {
+  // Endereço saiu de clients (FASE E) → só nome/telefone/nota/aniversário aqui.
+  parseBirthDate(birth_date, { strict: true });
   const result = await pool.query(
     `UPDATE clients
      SET name = $2, phone = $3, note = $4, updated_at = NOW()
@@ -178,6 +193,7 @@ const update = async ({ id, name, phone, note }) => {
   );
   const row = result.rows[0];
   if (!row) return row;
+  await _saveBirthDate(id, birth_date);
 
   // Garante o vínculo de identidade quando há telefone. Só grava user_id se NÃO
   // colidir com a unique (company_id, user_id) — se outro client ativo da empresa
@@ -211,11 +227,10 @@ const update = async ({ id, name, phone, note }) => {
       // Telefone inválido ou colisão: não bloqueia o update do cadastro.
       console.error("clients.update: falha ao vincular identidade:", e.message);
     }
-    const fresh = await pool.query("SELECT * FROM clients WHERE id = $1", [id]);
-    return fresh.rows[0] || row;
+    return (await find(id)) || withBirthDate(row);
   }
 
-  return row;
+  return await find(id);
 };
 
 const remove = async (id) => {

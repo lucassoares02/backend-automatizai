@@ -450,6 +450,7 @@ router.post("/campaigns/webhook/report", campaigns.webhookReport); // callback d
 router.post("/campaigns/company/:companyId/suggestion", authMiddleware, authorizeCompanyParam("companyId"), campaigns.suggest);
 router.get("/campaigns/company/:companyId", authMiddleware, authorizeCompanyParam("companyId"), campaigns.findByCompany);
 router.get("/campaigns/company/:companyId/audience-preview", authMiddleware, authorizeCompanyParam("companyId"), campaigns.audiencePreview);
+router.get("/campaigns/:id/results", authMiddleware, authorizeCampaign, campaigns.results);
 router.get("/campaigns/:id", authMiddleware, authorizeCampaign, campaigns.find);
 router.post("/campaigns", authMiddleware, authorizeCompanyBody(), campaigns.create);
 router.patch("/campaigns/:id", authMiddleware, authorizeCampaign, campaigns.update);

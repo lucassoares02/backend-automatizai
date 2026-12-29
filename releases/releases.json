@@ -695,5 +695,57 @@
       "mobile"
     ],
     "released_at": "2026-12-28"
+  },
+  {
+    "key": "2026-12-29-sugerir-campanha-inteligente",
+    "title": "Sugerir campanha com objetivo e 3 sugestões explicadas",
+    "description": "Em Marketing → Campanhas, o botão \"Sugerir campanha\" agora pergunta o seu objetivo (aumentar ticket, reativar clientes, movimentar dia fraco, data comemorativa, lançar produto, escoar estoque ou \"Surpreenda-me\") e mostra até 3 sugestões, cada uma com produtos, desconto, público, data de envio e o motivo da sugestão. As ideias usam as suas vendas: itens pedidos juntos, pedidos sem bebida ou sobremesa, dias mais fracos, datas comemorativas próximas, clientes sumidos, estoque e margem dos produtos. Não gostou? Toque em \"Gerar outras\". Ao escolher, o formulário já abre preenchido para você revisar.",
+    "scopes": [
+      "api",
+      "portal",
+      "n8n"
+    ],
+    "released_at": "2026-12-29"
+  },
+  {
+    "key": "2026-12-29-campanhas-publico-segmento",
+    "title": "Campanhas para públicos segmentados",
+    "description": "Em Marketing → Campanhas, o público-alvo ganhou a opção \"Segmento\": envie só para clientes novos, fiéis, em risco, perdidos, de ticket alto ou que deram nota baixa. Dá para combinar com filtros de quem já pediu um tipo de produto (bebida, sobremesa, prato principal…), categorias ou produtos do seu cardápio, entrega ou retirada, número mínimo de pedidos e ticket médio mínimo, vendo na hora quantos clientes vão receber. O tipo de produto é reconhecido automaticamente pelo nome, categoria e descrição, sem você precisar classificar nada. O \"Sugerir campanha\" também passa a sugerir esses públicos. Clientes que pediram para não receber campanhas ficam sempre de fora.",
+    "scopes": [
+      "api",
+      "portal"
+    ],
+    "released_at": "2026-12-29"
+  },
+  {
+    "key": "2026-12-29-campanhas-resultados",
+    "title": "Veja quanto cada campanha vendeu",
+    "description": "Mandou uma campanha no WhatsApp e quer saber se valeu a pena?\n\nAgora cada campanha enviada mostra os pedidos que ela trouxe, quanto vendeu, o ticket médio, quantos clientes compraram e o desconto que você deu. Com a ficha técnica cadastrada, aparece também o lucro estimado. O \"Sugerir campanha\" passa a usar esses resultados para indicar o que funciona melhor na sua loja.\n\nOnde: Marketing → Campanhas, no ícone de resultados de cada campanha.",
+    "scopes": [
+      "api",
+      "portal",
+      "n8n"
+    ],
+    "released_at": "2026-12-29"
+  },
+  {
+    "key": "2026-12-29-campanhas-combos-aniversario",
+    "title": "Campanhas com combo e para aniversariantes",
+    "description": "Agora uma campanha pode oferecer um combo: \"leve X + Y por R$ Z\". Monte o combo no formulário da campanha (ex.: prato + bebida) e defina o preço. Ele aparece no cardápio só enquanto o desconto da campanha estiver valendo. O \"Sugerir campanha\" também passa a propor combos com os itens que seus clientes mais pedem juntos.\n\nOutra novidade: o cliente pode informar o aniversário ao fazer o pedido, e você pode preencher no cadastro dele em Clientes. Com isso, o público \"Segmento\" ganhou \"Aniversariantes do mês\" e \"Aniversariantes da semana\", e o \"Sugerir campanha\" avisa quando vale mandar um presente de aniversário.\n\nOnde: Marketing → Campanhas.",
+    "scopes": [
+      "api",
+      "portal"
+    ],
+    "released_at": "2026-12-29"
+  },
+  {
+    "key": "2026-12-29-app-sugerir-campanha",
+    "title": "Sugerir campanha no app",
+    "description": "No app, em Campanhas, o botão de sugestão (ícone de brilho) agora pergunta o seu objetivo e mostra até 3 sugestões, cada uma explicando o porquê, com a oferta (ou combo), o público e a data de envio. Toque em \"Usar esta sugestão\" para abrir o formulário já preenchido, ou em \"Gerar outras\". O formulário do app também ganhou o público \"Segmento\" (clientes fiéis, em risco, aniversariantes e outros) e a opção de montar um combo, como no Portal.",
+    "scopes": [
+      "mobile",
+      "api"
+    ],
+    "released_at": "2026-12-29"
   }
 ]

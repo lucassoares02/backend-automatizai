@@ -1,0 +1,25 @@
+ controllers/campaignsController.js    |  38 [32m+[m[31m-[m
+ controllers/clientsController.js      |  10 [32m+[m[31m-[m
+ controllers/publicController.js       |   1 [32m+[m
+ helpers/birthDate.js                  | 120 [32m+++[m
+ helpers/brazilianCalendar.js          | 102 [32m+++[m
+ helpers/campaignAttribution.js        | 323 [32m++++++++[m
+ helpers/campaignAudience.js           | 209 [32m+++++[m
+ helpers/campaignCombo.js              | 115 [32m+++[m
+ helpers/productRoles.js               | 102 [32m+++[m
+ releases/releases.json                |  52 [32m++[m
+ services/bookingService.js            |   4 [32m+[m
+ services/campaignInsightsService.js   | 892 [32m+++++++++++++++++++++[m
+ services/campaignResultsService.js    | 305 [32m+++++++[m
+ services/campaignSuggestionService.js | 430 [32m+++++++[m[31m---[m
+ services/campaignsService.js          | 408 [32m+++++++++[m[31m-[m
+ services/clientsService.js            |  33 [32m+[m[31m-[m
+ services/publicService.js             |  65 [32m+[m[31m-[m
+ src/routes.js                         |   1 [32m+[m
+ src/swagger.js                        |  10 [32m+[m
+ tests/campaignAttribution.test.js     | 244 [32m++++++[m
+ tests/campaignAudienceSegment.test.js | 363 [32m+++++++++[m
+ tests/campaignComboService.test.js    |  98 [32m+++[m
+ tests/campaignCombosBirthdays.test.js | 246 [32m++++++[m
+ tests/campaignSuggestion.test.js      | 304 [32m+++++++[m
+ 24 files changed, 4336 insertions(+), 139 deletions(-)

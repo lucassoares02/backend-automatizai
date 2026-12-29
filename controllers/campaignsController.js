@@ -1,6 +1,10 @@
 const service = require("../services/campaignsService");
 const suggestionService = require("../services/campaignSuggestionService");
+const resultsService = require("../services/campaignResultsService");
 const { resolveCompanyId } = require("../src/middlewares/authorize");
+
+// Corpo de erro padrão do módulo; `code` (ex.: SCHEMA_OUTDATED) quando houver.
+const _errorBody = (error, fallback) => ({ error: error.message || fallback, ...(error.code && typeof error.code === "string" && error.status ? { code: error.code } : {}) });
 
 const findByCompany = async (req, res) => {
   try {
@@ -16,8 +20,14 @@ const findByCompany = async (req, res) => {
 const suggest = async (req, res) => {
   try {
     const companyId = Number(req.params.companyId);
-    const suggestion = await suggestionService.suggestCampaign(companyId);
-    return res.status(200).json(suggestion);
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const result = await suggestionService.suggestCampaigns(companyId, {
+      goal: body.goal,
+      exclude_keys: body.exclude_keys,
+    });
+    // Campos da 1ª sugestão no topo mantêm o contrato antigo (app mobile);
+    // `suggestions` traz a lista completa (até 3).
+    return res.status(200).json({ ...result.suggestions[0], goal: result.goal, suggestions: result.suggestions });
   } catch (error) {
     console.error("Campaign suggestion error:", error.message);
     return res.status(error.status || 500).json({ error: error.message || "Falha ao sugerir campanha" });
@@ -37,6 +47,20 @@ const find = async (req, res) => {
   }
 };
 
+// Resultados da campanha: pedidos atribuídos, faturamento, ticket médio,
+// conversão, desconto concedido e ROI estimado (ficha técnica).
+const results = async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const companyId = resolveCompanyId(req);
+    const row = await resultsService.getCampaignResults(id, companyId);
+    return res.status(200).json(row);
+  } catch (error) {
+    console.error("Campaign results error:", error.message);
+    return res.status(error.status || 500).json({ error: error.message || "Falha ao carregar resultados" });
+  }
+};
+
 const audiencePreview = async (req, res) => {
   try {
     const companyId = Number(req.params.companyId);
@@ -45,11 +69,13 @@ const audiencePreview = async (req, res) => {
       audience_limit: req.query.audience_limit,
       inactive_days: req.query.inactive_days,
       client_ids: req.query.client_ids ? String(req.query.client_ids).split(",").map(Number) : [],
+      // Público "Segmento": JSON em texto (?audience_filter={"segment":"loyal"}).
+      audience_filter: req.query.audience_filter,
     });
     return res.status(200).json(result);
   } catch (error) {
     console.error("Campaign audience preview error:", error.message);
-    return res.status(error.status || 500).json({ error: error.message || "Falha ao calcular público" });
+    return res.status(error.status || 500).json(_errorBody(error, "Falha ao calcular público"));
   }
 };
 
@@ -59,7 +85,7 @@ const create = async (req, res) => {
     return res.status(201).json(result);
   } catch (error) {
     console.error("Campaign create error:", error.message);
-    return res.status(error.status || 500).json({ error: error.message || "Falha ao criar campanha" });
+    return res.status(error.status || 500).json(_errorBody(error, "Falha ao criar campanha"));
   }
 };
 
@@ -71,7 +97,7 @@ const update = async (req, res) => {
     return res.status(200).json(result);
   } catch (error) {
     console.error("Campaign update error:", error.message);
-    return res.status(error.status || 500).json({ error: error.message || "Falha ao atualizar campanha" });
+    return res.status(error.status || 500).json(_errorBody(error, "Falha ao atualizar campanha"));
   }
 };
 
@@ -123,4 +149,4 @@ const webhookReport = async (req, res) => {
   }
 };
 
-module.exports = { findByCompany, suggest, find, audiencePreview, create, update, dispatch, remove, webhookReport };
+module.exports = { findByCompany, suggest, find, results, audiencePreview, create, update, dispatch, remove, webhookReport };

@@ -9,6 +9,7 @@
 const pool = require("../db");
 const pagarmeAcceptedMethodsService = require("./pagarmeAcceptedMethodsService");
 const campaignsService = require("./campaignsService");
+const campaignResultsService = require("./campaignResultsService");
 const couponsService = require("./couponsService");
 const productOptionsService = require("./productOptionsService");
 const orderWebhookService = require("./orderWebhookService");
@@ -957,6 +958,9 @@ const createBookingOrder = async (data, options = {}) => {
       String(initialStatus),
     ]);
     await client.query("COMMIT");
+    // Campanha que trouxe o pedido (link ?campanha= ou preço de campanha, só
+    // para quem estava no público). Best-effort: nunca derruba o pedido.
+    await campaignResultsService.attributeOrder(order.id, { campaignRef: data.campaign_ref });
 
     if (initialStatus === 1) {
       orderWebhookService.notifyAwaitingOrder(order.id);

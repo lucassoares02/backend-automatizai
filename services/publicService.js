@@ -9,6 +9,7 @@ const ordersService = require("./ordersService");
 const orderWebhookService = require("./orderWebhookService");
 const orderAutoAcceptService = require("./orderAutoAcceptService");
 const campaignsService = require("./campaignsService");
+const campaignResultsService = require("./campaignResultsService");
 const couponsService = require("./couponsService");
 const identityService = require("./identityService");
 const reviewsService = require("./reviewsService");
@@ -17,6 +18,7 @@ const { normalizePhone } = require("../helpers/phone");
 const { loadIncludedBenefits } = require("../helpers/subscriptionEntitlements");
 const { generateUniqueOrderTag } = require("../helpers/orderTag");
 const { columnExists, tableExists } = require("../helpers/schema");
+const { parseBirthDate, withBirthDate } = require("../helpers/birthDate");
 const changeForHelpers = require("../helpers/changeFor");
 const { resolveOpenStatus } = require("../helpers/openStatus");
 const {
@@ -463,6 +465,8 @@ const getCompanyPublicMenu = async (companyRef, customer = {}) => {
                   'preorder_lead_days', mi.preorder_lead_days,`
     : `'preorder_only', false,
                   'preorder_lead_days', NULL,`;
+  // Combo exclusivo de campanha só aparece enquanto o desconto dela vale.
+  const comboGate = await campaignsService.comboGateSql("p");
   const promotionsRes = await pool.query(
     `SELECT p.id, p.name, p.description, p.image_url, p.active,
             p.original_price, p.discount_percent, p.final_price,
@@ -488,7 +492,7 @@ const getCompanyPublicMenu = async (companyRef, customer = {}) => {
      FROM promotions p
      LEFT JOIN promotion_items pi ON pi.promotion_id = p.id
      LEFT JOIN menu_items mi ON mi.id = pi.menu_item_id
-     WHERE p.company_id = $1 AND p.active = true
+     WHERE p.company_id = $1 AND p.active = true${comboGate}
      GROUP BY p.id
      ORDER BY p.updated_at DESC, p.id DESC`,
     [companyId],
@@ -761,12 +765,18 @@ const _clientEmailSubquery = `(
   LIMIT 1
 ) AS email`;
 
+// Só diz SE o aniversário já foi informado (o checkout não pergunta de novo);
+// a data em si não é exposta a quem só sabe o telefone.
+const _hasBirthDateSql = async () =>
+  (await columnExists("clients", "birth_date")) ? "(cl.birth_date IS NOT NULL) AS has_birth_date" : "NULL::boolean AS has_birth_date";
+
 const findClientByPhone = async (phone, companyId) => {
   const norm = normalizePhone(phone);
+  const hasBirthDate = await _hasBirthDateSql();
   if (!norm) {
     // Telefone fora do padrão: cai no match exato (retrocompatível).
     const r = await pool.query(
-      `SELECT cl.id, cl.company_id, cl.name, cl.phone, cl.document, ${_clientEmailSubquery}
+      `SELECT cl.id, cl.company_id, cl.name, cl.phone, cl.document, ${_clientEmailSubquery}, ${hasBirthDate}
        FROM clients cl
        WHERE cl.phone = $1 AND cl.company_id = $2 AND cl.deactivated_at IS NULL
        ORDER BY (cl.user_id IS NOT NULL) DESC, cl.id ASC
@@ -776,7 +786,7 @@ const findClientByPhone = async (phone, companyId) => {
     return r.rows[0] || null;
   }
   const result = await pool.query(
-    `SELECT cl.id, cl.company_id, cl.name, cl.phone, cl.document, ${_clientEmailSubquery}
+    `SELECT cl.id, cl.company_id, cl.name, cl.phone, cl.document, ${_clientEmailSubquery}, ${hasBirthDate}
      FROM clients cl
      WHERE cl.company_id = $2 AND cl.deactivated_at IS NULL
        AND normalize_phone(cl.phone) = $1
@@ -791,7 +801,29 @@ const findClientByPhone = async (phone, companyId) => {
 // Resolve a identidade global pelo telefone e devolve o client (company_id, user_id)
 // — criando-o só se ainda não existir. O endereço, quando enviado, é salvo na
 // camada global (user_addresses), nunca em clients.
-const createPublicClient = async ({ company_id, name, phone, street, number, complement, neighborhood, city, state, zip_code, latitude, longitude, authenticated_user_id }) => {
+// Aniversário opcional informado no checkout (clients.birth_date). No cadastro
+// público só preenche quando ainda está vazio (quem só sabe o telefone não
+// sobrescreve o que já existe). Sem a coluna, ignora.
+const _fillPublicBirthDate = async (client, rawBirthDate, { overwrite = false } = {}) => {
+  const value = parseBirthDate(rawBirthDate, { strict: true });
+  if (!client?.id || !value || !(await columnExists("clients", "birth_date"))) return client;
+  const r = await pool.query(
+    `UPDATE clients SET birth_date = $2
+      WHERE id = $1${overwrite ? "" : " AND birth_date IS NULL"}
+      RETURNING to_char(birth_date, 'YYYY-MM-DD') AS birth_date`,
+    [client.id, value],
+  );
+  return r.rows[0] ? { ...client, birth_date: r.rows[0].birth_date } : client;
+};
+
+const createPublicClient = async (data) => {
+  // Valida a data antes de criar qualquer cadastro.
+  parseBirthDate(data.birth_date, { strict: true });
+  const client = await _createPublicClient(data);
+  return _fillPublicBirthDate(client, data.birth_date);
+};
+
+const _createPublicClient = async ({ company_id, name, phone, street, number, complement, neighborhood, city, state, zip_code, latitude, longitude, authenticated_user_id }) => {
   if (authenticated_user_id) {
     const { client, userId } = await identityService.resolveClientForUser({
       companyId: Number(company_id),
@@ -840,7 +872,8 @@ const createPublicClient = async ({ company_id, name, phone, street, number, com
   return client;
 };
 
-const updatePublicClient = async ({ id, name, phone }) => {
+const updatePublicClient = async ({ id, name, phone, birth_date }) => {
+  parseBirthDate(birth_date, { strict: true });
   // Prova de posse: o cliente só pode editar o próprio cadastro provando conhecer
   // o telefone atualmente registrado (o app público sempre envia o telefone do
   // próprio cliente). Impede IDOR — editar o cadastro de outro cliente por id.
@@ -860,7 +893,7 @@ const updatePublicClient = async ({ id, name, phone }) => {
   );
   // Nenhuma linha → id inexistente OU telefone não confere (acesso negado).
   if (!result.rows[0]) return { _forbidden: true };
-  return result.rows[0];
+  return _fillPublicBirthDate(withBirthDate(result.rows[0]), birth_date, { overwrite: true });
 };
 
 // Snapshot imutável para a cobrança: um pedido não pode trocar de endereço quando
@@ -1109,16 +1142,26 @@ const createPublicOrder = async (data) => {
   }
   // Combo: guarda final_price E original_price para ratear o desconto entre os
   // itens do combo (o final_price é o preço do COMBO INTEIRO, não de cada item).
+  // Só combos ativos (e, se for combo de campanha, dentro da validade do
+  // desconto). `itemIds` impede aplicar o preço do combo a um produto que não
+  // faz parte dele.
   const promoInfoById = new Map();
   if (promotionIds.length) {
+    const comboGate = await campaignsService.comboGateSql("p");
     const r = await pool.query(
-      "SELECT id, final_price, original_price FROM promotions WHERE company_id = $1 AND id = ANY($2::int[])",
+      `SELECT p.id, p.final_price, p.original_price,
+              COALESCE(array_agg(pi.menu_item_id) FILTER (WHERE pi.menu_item_id IS NOT NULL), '{}') AS item_ids
+         FROM promotions p
+         LEFT JOIN promotion_items pi ON pi.promotion_id = p.id
+        WHERE p.company_id = $1 AND p.id = ANY($2::int[]) AND p.active = true${comboGate}
+        GROUP BY p.id`,
       [company_id, promotionIds],
     );
     for (const row of r.rows) {
       promoInfoById.set(Number(row.id), {
         final: Number(row.final_price ?? 0),
         original: Number(row.original_price ?? 0),
+        itemIds: new Set((row.item_ids || []).map(Number)),
       });
     }
   }
@@ -1172,7 +1215,10 @@ const createPublicOrder = async (data) => {
     if (item.promotion_id) {
       const promoInfo = promoInfoById.get(Number(item.promotion_id));
       if (!promoInfo) {
-        throw new Error("Promoção inválida para esta empresa.");
+        throw Object.assign(new Error("Este combo não está mais disponível. Remova-o do carrinho e tente de novo."), { status: 400 });
+      }
+      if (item.menu_item_id != null && !promoInfo.itemIds.has(Number(item.menu_item_id))) {
+        throw Object.assign(new Error("Produto não faz parte deste combo."), { status: 400 });
       }
       if (item.menu_item_id != null) {
         // Combo no formato EXPANDIDO (um pedido-item por produto do combo): o
@@ -1529,6 +1575,9 @@ const createPublicOrder = async (data) => {
 
     await client.query("INSERT INTO order_status_history (order_id, status) VALUES ($1, $2)", [order.id, String(initialStatus)]);
     await client.query("COMMIT");
+    // Campanha que trouxe o pedido (link ?campanha= ou preço de campanha, só
+    // para quem estava no público). Best-effort: nunca derruba o pedido.
+    await campaignResultsService.attributeOrder(order.id, { campaignRef: data.campaign_ref });
     if (initialStatus === 1) {
       // Métodos presenciais entram direto em "Aguardando".
       orderWebhookService.notifyAwaitingOrder(order.id);

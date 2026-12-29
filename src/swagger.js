@@ -259,6 +259,16 @@ const OVERRIDES = {
       ["company_id", "title"],
     ),
   },
+  "POST /api/campaigns/company/{companyId}/suggestion": {
+    summary: "Sugerir até 3 campanhas a partir dos dados da loja (IA no n8n + plano B)",
+    description:
+      "`goal` opcional: increase_ticket | reactivate | slow_day | seasonal | launch | clear_stock | auto. `exclude_keys` lista as `key` já mostradas (\"Gerar outras\"). A resposta traz `suggestions` (cada uma com `key`, `insight_type`, `reason` e `source`) e repete a 1ª sugestão no topo para clientes antigos.",
+    requestBody: body(
+      { goal: T.str, exclude_keys: T.arr(T.str) },
+      { goal: "increase_ticket", exclude_keys: ["complement:drink"] },
+      [],
+    ),
+  },
   "POST /api/upsell": {
     summary: "Criar regra de upsell",
     requestBody: body(
