@@ -26,7 +26,7 @@ const normalizeBusinessSegment = (value) => {
 const create = async (data) => {
   const { name, email, password } = data;
   const hashedPassword = await hashPassword(password);
-  const result = await pool.query("INSERT INTO users (name, email, password) VALUES ($1, $2, $3) RETURNING *", [name, email, hashedPassword]);
+  const result = await pool.query("INSERT INTO users (name, email, password, auth_provider) VALUES ($1, $2, $3, 'email_password') RETURNING *", [name, email, hashedPassword]);
   return result.rows[0];
 };
 

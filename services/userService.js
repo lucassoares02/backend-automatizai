@@ -25,12 +25,23 @@ const validateLogin = async (email, password) => {
   const passwordMatch = await comparePassword(password, user.password);
   if (!passwordMatch) throw new Error("Invalid credentials");
 
+  await setAuthProvider(user.id, "email_password");
+
   const { password: _, ...userWithoutPassword } = user;
+  userWithoutPassword.auth_provider = "email_password";
   userWithoutPassword.company = await findPrimaryCompanyId(user.id);
   // Normaliza a flag de admin (coluna pode não existir antes da migration).
   userWithoutPassword.is_system_admin = user.is_system_admin === true;
 
   return userWithoutPassword;
+};
+
+const setAuthProvider = async (userId, provider) => {
+  if (!["google", "email_password"].includes(provider)) {
+    throw new Error("Invalid authentication provider");
+  }
+  await pool.query("UPDATE users SET auth_provider = $1 WHERE id = $2", [provider, userId]);
+  return provider;
 };
 
 const getAllUsers = async () => {
@@ -43,7 +54,7 @@ const getAllUsers = async () => {
 
 const createUser = async (name, email, password, active) => {
   const hashedPassword = await hashPassword(password);
-  const result = await pool.query("INSERT INTO users (name, email, password,active) VALUES ($1, $2, $3,$4) RETURNING id, name, email, active", [
+  const result = await pool.query("INSERT INTO users (name, email, password, active, auth_provider) VALUES ($1, $2, $3, $4, 'email_password') RETURNING id, name, email, active, auth_provider", [
     name,
     email,
     hashedPassword,
@@ -52,4 +63,4 @@ const createUser = async (name, email, password, active) => {
   return result.rows[0];
 };
 
-module.exports = { findUserByEmail, validateLogin, getAllUsers, createUser, findPrimaryCompanyId };
+module.exports = { findUserByEmail, validateLogin, getAllUsers, createUser, findPrimaryCompanyId, setAuthProvider };

@@ -25,7 +25,7 @@ const verifyAccessToken = async (accessToken) => {
  */
 const findOrCreateUser = async ({ email, name, picture }) => {
   const existing = await pool.query(
-    'SELECT id, name, email, active FROM users WHERE email = $1 LIMIT 1',
+    'SELECT id, name, email, active, auth_provider FROM users WHERE email = $1 LIMIT 1',
     [email],
   );
 
@@ -35,8 +35,8 @@ const findOrCreateUser = async ({ email, name, picture }) => {
 
   const randomPassword = await hashPassword(crypto.randomUUID());
   const created = await pool.query(
-    'INSERT INTO users (name, email, password, active) VALUES ($1, $2, $3, $4) RETURNING id, name, email, active',
-    [name, email, randomPassword, true],
+    'INSERT INTO users (name, email, password, active, auth_provider) VALUES ($1, $2, $3, $4, $5) RETURNING id, name, email, active, auth_provider',
+    [name, email, randomPassword, true, 'google'],
   );
 
   return created.rows[0];

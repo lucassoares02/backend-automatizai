@@ -845,5 +845,23 @@
       "api"
     ],
     "released_at": "2026-12-30"
+  },
+  {
+    "key": "2026-12-30-metodo-login-usuarios",
+    "title": "Login com Google ou senha identificado",
+    "description": "O acesso de cada conta passa a registrar se o último login foi feito com Google ou com e-mail e senha. Contas antigas recebem essa informação quando fizerem login novamente.",
+    "scopes": [
+      "api"
+    ],
+    "released_at": "2026-12-30"
+  },
+  {
+    "key": "2026-12-30-email-acesso-arbian",
+    "title": "E-mail de acesso com a identidade do Arbian",
+    "description": "Os e-mails de acesso e recuperação de senha agora mostram a marca Arbian, os dados de entrada e um botão direto para abrir sua conta.",
+    "scopes": [
+      "api"
+    ],
+    "released_at": "2026-12-30"
   }
 ]

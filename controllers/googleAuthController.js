@@ -1,5 +1,5 @@
 const { verifyAccessToken, findOrCreateUser } = require('../services/googleAuthService');
-const { findPrimaryCompanyId } = require('../services/userService');
+const { findPrimaryCompanyId, setAuthProvider } = require('../services/userService');
 const { generateToken } = require('../helpers/jwt');
 
 /**
@@ -24,6 +24,8 @@ exports.googleSignIn = async (req, res) => {
     if (!user.active) {
       return res.status(403).json({ error: 'Conta desativada. Entre em contato com o suporte.' });
     }
+
+    user.auth_provider = await setAuthProvider(user.id, 'google');
 
     const token = generateToken({ id: user.id, email: user.email, type: user.type ?? 0 });
     user.company = await findPrimaryCompanyId(user.id);
