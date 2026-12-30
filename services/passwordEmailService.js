@@ -89,7 +89,7 @@ const resetAndSend = async (user, kind, deps = {}) => {
   // mandaria por e-mail uma senha que não vale.
   await updatePassword(user.id, await hash(password));
   const html = renderEmail({ template, name: user.name, email: user.email, password, link: portalUrl() });
-  return send(`"Portal Associados" <${process.env.MAIL_FROM}>`, user.email, subject, text, html);
+  return send("Portal Associados", user.email, subject, text, html);
 };
 
 /**

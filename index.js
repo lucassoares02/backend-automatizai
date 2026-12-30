@@ -27,6 +27,7 @@ const appointmentReminderService = require("./services/appointmentReminderServic
 const customerCreditJobService = require("./services/customerCreditJobService");
 const releasesService = require("./services/releasesService");
 const db = require("./db");
+const { verifyMailer } = require("./services/mailerService");
 
 // Em produção, os slots blue-green atendem HTTP sem iniciar jobs. Um processo
 // singleton separado mantém os agendadores ativos. "all" preserva o modo atual
@@ -141,6 +142,12 @@ const startBackgroundJobs = () => {
 if (SERVICE_ROLE !== "http") {
   console.log(`⚙️ Iniciando serviços de background (role=${SERVICE_ROLE})`);
   startBackgroundJobs();
+}
+
+// Checa o SMTP (Resend) na subida só para registrar nos logs se o envio de
+// e-mail está pronto; uma falha aqui não impede a API de iniciar.
+if (process.env.NODE_ENV !== "test") {
+  verifyMailer().catch(() => {});
 }
 
 if (SERVICE_ROLE !== "jobs") {

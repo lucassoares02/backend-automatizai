@@ -863,5 +863,14 @@
       "api"
     ],
     "released_at": "2026-12-30"
+  },
+  {
+    "key": "2026-12-30-tela-esqueci-senha",
+    "title": "Nova tela de recuperação de senha",
+    "description": "A tela \"Esqueci minha senha\" do Portal foi redesenhada: valida o e-mail antes de enviar, mostra uma confirmação clara com o e-mail informado e a dica de conferir o spam, e avisa quando o envio falha. O texto da mensagem não sai mais do quadro em telas menores.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-30"
   }
 ]
