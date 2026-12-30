@@ -13,6 +13,19 @@ const findAllWithStats = async (req, res) => {
   }
 };
 
+const findMapPoints = async (req, res) => {
+  const { id } = req.params;
+  const { search = "", filter = "all" } = req.query;
+  if (!id || isNaN(id)) return res.status(400).json({ error: "Invalid company ID" });
+  try {
+    const data = await service.findMapPoints(id, String(search), String(filter));
+    return res.status(200).json(data);
+  } catch (error) {
+    console.error("Error fetching clients map:", error);
+    return res.status(500).json({ error: "Failed to fetch clients map" });
+  }
+};
+
 const getSummary = async (req, res) => {
   const { id } = req.params;
   if (!id || isNaN(id)) return res.status(400).json({ error: "Invalid company ID" });
@@ -110,4 +123,4 @@ const bioProfile = async (req, res) => {
   }
 };
 
-module.exports = { findAllWithStats, getSummary, getDetails, find, create, update, remove, bioProfile };
+module.exports = { findAllWithStats, findMapPoints, getSummary, getDetails, find, create, update, remove, bioProfile };

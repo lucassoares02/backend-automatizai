@@ -25,6 +25,9 @@ const { hasStockControlSchema, reserveStock } = require("../helpers/stockReserva
 const { loadIncludedBenefits } = require("../helpers/subscriptionEntitlements");
 
 const DEFAULTS = { step: 15, notice: 60, maxDays: 30, cancelWindow: 24 };
+// Remarcação pelo cliente: vale até 2h antes do horário marcado, independente
+// do prazo de cancelamento da loja.
+const RESCHEDULE_MIN_HOURS = 2;
 const MAX_DAYS_PER_REQUEST = 14;
 // Produtos levados junto com o serviço (retirados no atendimento).
 const MAX_ADDON_LINES = 30;
@@ -1146,11 +1149,14 @@ const _customerRules = (appointment, company, orderStatus, now = new Date()) => 
   const deadline = new Date(new Date(appointment.starts_at).getTime() - company.cancelWindow * 3600000);
   const active = ["hold", "pending", "confirmed"].includes(appointment.status) && ![6, 7].includes(Number(orderStatus));
   const withinWindow = now <= deadline;
+  const rescheduleDeadline = new Date(new Date(appointment.starts_at).getTime() - RESCHEDULE_MIN_HOURS * 3600000);
   return {
     cancel_deadline: deadline.toISOString(),
     cancel_window_hours: company.cancelWindow,
+    reschedule_deadline: rescheduleDeadline.toISOString(),
+    reschedule_min_hours: RESCHEDULE_MIN_HOURS,
     can_cancel: active && withinWindow,
-    can_reschedule: active && withinWindow && Boolean(appointment.menu_item_id),
+    can_reschedule: active && now <= rescheduleDeadline && Boolean(appointment.menu_item_id),
   };
 };
 
@@ -1257,7 +1263,7 @@ const rescheduleByCustomer = async ({ orderRef, phone, startsAt: rawStartsAt, pr
     if (!rules.can_reschedule) {
       throw _error(
         409,
-        `A remarcação pelo site vai até ${company.cancelWindow}h antes do horário. Fale com o estabelecimento.`,
+        `A remarcação pelo site vai até ${RESCHEDULE_MIN_HOURS}h antes do horário. Fale com o estabelecimento.`,
       );
     }
     const service = await _loadService(client, company.id, current.menu_item_id, { includeSubscription: true });
@@ -1336,10 +1342,12 @@ module.exports = {
     priceFor: _priceFor,
     addOnBaseUnit: _addOnBaseUnit,
     revalidateSubscription: _revalidateSubscription,
+    customerRules: _customerRules,
     ACTIVE_STATUSES,
     MAX_DAYS_PER_REQUEST,
   },
   HOLD_MINUTES,
+  RESCHEDULE_MIN_HOURS,
   hasBookingSchema,
   loadCompanySettings,
   publicBookingInfo,

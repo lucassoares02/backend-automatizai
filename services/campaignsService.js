@@ -1,4 +1,5 @@
 const pool = require("../db");
+const msgVars = require("../helpers/messageVariables");
 const { n8nUrlWebhook } = require("./evolutionService");
 const { assertIdsBelongToCompany } = require("../helpers/tenantOwnership");
 const { mimeFromUrl } = require("../helpers/imageMime");
@@ -899,12 +900,29 @@ const _prepareDispatch = async (campaignId) => {
     campaign.id,
   );
 
+  // Variáveis ({cliente}, {loja}, {link}…): cada cliente recebe título/texto
+  // já preenchidos; o texto geral (campaign.*) leva as variáveis da loja e
+  // remove as do cliente, para nunca chegar "{cliente}" literal no WhatsApp.
+  const sharedVars = msgVars.campaignSharedVars({ companyName: campaign.company_name, orderLink });
+  const blankClientVars = Object.fromEntries(msgVars.CAMPAIGN_CLIENT_VARIABLES.map((k) => [k, ""]));
+  const recipients = targets.map((t) => {
+    const vars = { ...sharedVars, ...msgVars.campaignClientVars(t) };
+    return {
+      ...t,
+      title: msgVars.renderMessage(campaign.title, vars),
+      description: msgVars.renderMessage(campaign.description, vars),
+    };
+  });
+
   const payload = {
     event: "campaign_run",
     campaign: {
       id: campaign.id,
-      title: campaign.title,
-      description: campaign.description,
+      title: msgVars.renderMessage(campaign.title, { ...sharedVars, ...blankClientVars }),
+      description: msgVars.renderMessage(campaign.description, { ...sharedVars, ...blankClientVars }),
+      // Texto original, com as variáveis, para quem quiser montar por cliente.
+      title_template: campaign.title,
+      description_template: campaign.description,
       image_url: campaign.image_url,
       image_mimetype: campaign.image_url ? mimeFromUrl(campaign.image_url) : null,
       period: campaign.period,
@@ -921,7 +939,8 @@ const _prepareDispatch = async (campaignId) => {
     products: prodRes.rows,
     // Combo "leve X + Y por R$ Z" (null quando a campanha não tem combo).
     combo,
-    clients: targets,
+    // Cada cliente traz title/description já com as variáveis preenchidas.
+    clients: recipients,
     report_url: "/api/campaigns/webhook/report",
   };
 

@@ -253,31 +253,57 @@ const notifyNewOrder = async (orderId) => {
   }
 };
 
+/** Título/corpo/rota do aviso de mensagem do cliente (exportado p/ testes). */
+const describeMessage = (row) => {
+  const label = row.tag ? String(row.tag) : `#${row.order_id}`;
+  const sender = _truncate(row.sender_name, 40) || "Cliente";
+  const body = `${sender}: ${_truncate(row.message, MESSAGE_PREVIEW_MAX)}`;
+  // Agendamento: a conversa fica no detalhe do agendamento (aba Conversa).
+  if (row.appointment_id) {
+    return {
+      title: row.service_name
+        ? `Mensagem no agendamento · ${_truncate(row.service_name, 40)}`
+        : `Mensagem no agendamento ${label}`,
+      body,
+      route: `/agenda/${row.appointment_id}?tab=messages&order=${row.order_id}`,
+    };
+  }
+  return {
+    title: `Mensagem no pedido ${label}`,
+    body,
+    // Abre direto na conversa (apps antigos ignoram o ?tab e abrem o pedido).
+    route: `/orders/${row.order_id}?tab=messages`,
+  };
+};
+
 const _pushMessage = async (row) => {
   const key = `order_message:${row.id}`;
   if (!(await _claim(key, row.company_id))) return false;
-  const label = row.tag ? String(row.tag) : `#${row.order_id}`;
-  const sender = _truncate(row.sender_name, 40) || "Cliente";
+  const text = describeMessage(row);
   await _sendToCompany(
     row.company_id,
     buildFcmMessage({
       type: "order_message",
       key,
-      title: `Mensagem no pedido ${label}`,
-      body: `${sender}: ${_truncate(row.message, MESSAGE_PREVIEW_MAX)}`,
+      ...text,
       companyId: row.company_id,
       orderId: row.order_id,
-      // Abre direto na conversa (apps antigos ignoram o ?tab e abrem o pedido).
-      route: `/orders/${row.order_id}?tab=messages`,
+      appointmentId: row.appointment_id,
     }),
   );
   return true;
 };
 
 const _MESSAGE_SELECT = `
-  SELECT m.id, m.order_id, m.company_id, m.sender_name, m.message, o.tag
+  SELECT m.id, m.order_id, m.company_id, m.sender_name, m.message, o.tag,
+         a.id AS appointment_id, mi.name AS service_name
     FROM order_messages m
-    JOIN orders o ON o.id = m.order_id`;
+    JOIN orders o ON o.id = m.order_id
+    LEFT JOIN LATERAL (
+      SELECT ap.id, ap.menu_item_id FROM appointments ap
+       WHERE ap.order_id = o.id ORDER BY ap.starts_at ASC LIMIT 1
+    ) a ON true
+    LEFT JOIN menu_items mi ON mi.id = a.menu_item_id`;
 
 /** Mensagem que o cliente mandou no chat do pedido. Best-effort. */
 const notifyOrderMessage = async (messageId) => {
@@ -379,6 +405,7 @@ module.exports = {
   start,
   buildFcmMessage,
   describeOrder,
+  describeMessage,
   _resetForTests: () => {
     _baseline = null;
     _sweeping = false;

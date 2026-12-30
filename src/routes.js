@@ -300,6 +300,7 @@ router.delete("/additional_info/:id", authMiddleware, authorizeAdditionalInfo, a
 
 //clients
 router.get("/clients/company/:id/summary", authMiddleware, authorizeCompanyParam("id"), clients.getSummary);
+router.get("/clients/company/:id/map", authMiddleware, authorizeCompanyParam("id"), clients.findMapPoints);
 router.get("/clients/company/:id", authMiddleware, authorizeCompanyParam("id"), clients.findAllWithStats);
 router.get("/clients/:id/details", authMiddleware, authorizeClient, clients.getDetails);
 router.post("/clients/:id/bio-profile", authMiddleware, authorizeClient, clients.bioProfile);
@@ -313,6 +314,7 @@ router.post("/push-tokens", authMiddleware, authorizeCompanyBody(), pushTokens.r
 router.post("/push-tokens/unregister", publicLimiter, pushTokens.unregister);
 
 // order messages (admin)
+router.get("/order-messages/unread/:companyId", authMiddleware, authorizeCompanyParam("companyId"), orderMessages.unreadByCompany);
 router.get("/orders/:orderId/messages", authMiddleware, authorizeOrderByOrderId, orderMessages.adminList);
 router.post("/orders/:orderId/messages", authMiddleware, authorizeOrderByOrderId, orderMessages.adminSend);
 router.patch("/orders/:orderId/messages/read", authMiddleware, authorizeOrderByOrderId, orderMessages.markRead);

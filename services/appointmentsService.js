@@ -291,7 +291,9 @@ const _agendaAppointmentSelect = async () => {
            ${hasCoupon ? "o.coupon_discount" : "0 AS coupon_discount"},
            ${hasSubscription ? "o.subscription_id" : "NULL::bigint AS subscription_id"},
            pm.label AS payment_method_label,
-           c.id AS client_id, c.name AS client_name, c.phone AS client_phone
+           c.id AS client_id, c.name AS client_name, c.phone AS client_phone,
+           (SELECT COUNT(*)::int FROM order_messages m
+             WHERE m.order_id = o.id AND m.sender_type = 'customer' AND m.is_read = false) AS unread_messages_count
     FROM appointments a
     JOIN orders o ON o.id = a.order_id
     JOIN clients c ON c.id = o.client_id
@@ -481,6 +483,8 @@ const _agendaRow = (r) => ({
   online_payment_method: r.online_payment_method,
   payment_method_label: r.payment_method_label,
   notes: r.notes,
+  // Mensagens do cliente no chat do pedido ainda não lidas pela loja.
+  unread_messages_count: Number(r.unread_messages_count) || 0,
   // Agendamento pela assinatura (pedido de valor 0; selo "Assinatura").
   subscription_id: r.subscription_id != null ? Number(r.subscription_id) : null,
 });

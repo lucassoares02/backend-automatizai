@@ -84,4 +84,16 @@ const markRead = async (req, res) => {
   }
 };
 
-module.exports = { publicList, publicSend, adminList, adminSend, markRead };
+const unreadByCompany = async (req, res) => {
+  try {
+    const companyId = parseInt(req.params.companyId);
+    if (!companyId) return res.status(400).json({ error: "Invalid company ID" });
+    const data = await svc.listUnreadConversations(companyId, { limit: req.query.limit });
+    res.json(data);
+  } catch (err) {
+    console.error("unreadByCompany messages:", err);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+module.exports = { unreadByCompany, publicList, publicSend, adminList, adminSend, markRead };

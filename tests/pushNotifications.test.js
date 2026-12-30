@@ -175,3 +175,31 @@ test("detecção de token inválido do FCM", () => {
   assert.equal(fcm._isInvalidToken(400, { message: "Invalid JSON payload" }), false);
   assert.equal(fcm._isInvalidToken(500, {}), false);
 });
+
+test("mensagem do cliente num agendamento: abre a conversa na agenda", async () => {
+  fcm.isConfigured = () => true;
+  const sent = [];
+  fcm.sendToToken = async (token, message) => {
+    sent.push(message);
+    return { ok: true };
+  };
+  fakeDb({
+    tokens: [{ token: "t1" }],
+    message: {
+      id: 10,
+      order_id: 400,
+      company_id: 14,
+      sender_name: "Bia",
+      message: "Posso chegar 10 min antes?",
+      tag: null,
+      appointment_id: 77,
+      service_name: "Corte",
+    },
+  });
+  assert.equal(await push.notifyOrderMessage(10), true);
+  assert.equal(sent[0].data.route, "/agenda/77?tab=messages&order=400");
+  assert.equal(sent[0].data.appointment_id, "77");
+  assert.equal(sent[0].data.order_id, "400");
+  assert.equal(sent[0].notification.title, "Mensagem no agendamento · Corte");
+  assert.equal(sent[0].notification.body, "Bia: Posso chegar 10 min antes?");
+});

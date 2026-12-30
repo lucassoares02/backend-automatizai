@@ -774,5 +774,76 @@
       "mobile"
     ],
     "released_at": "2026-12-29"
+  },
+  {
+    "key": "2026-12-30-reagendar-pelo-acompanhamento",
+    "title": "Cliente pode reagendar o horário pelo acompanhamento",
+    "description": "No acompanhamento do agendamento, ao lado de \"Adicionar à agenda\", o cliente agora encontra o botão \"Reagendar\" para escolher outra data e horário. A remarcação pelo site vale até 2 horas antes do horário marcado; depois disso, ele é orientado a falar com o estabelecimento.\n\nO botão de cancelamento também ficou mais visível, do tamanho de \"Fazer novo pedido\", com destaque em vermelho.\n\nOnde: link de acompanhamento do pedido enviado ao cliente.",
+    "scopes": [
+      "portal",
+      "api"
+    ],
+    "released_at": "2026-12-30"
+  },
+  {
+    "key": "2026-12-30-conversa-no-agendamento",
+    "title": "Conversa com o cliente no detalhe do agendamento",
+    "description": "As mensagens que o cliente envia pelo acompanhamento agora aparecem no detalhe do agendamento, na nova aba \"Conversa\", ao lado de \"Detalhes do serviço\". Dali você lê e responde sem sair da agenda, e os cartões mostram o selo \"mensagens novas\" quando há conversa por ler.\n\nQuando um cliente escreve, você recebe o aviso na hora: no portal, o sino toca, mostra a mensagem e abre a conversa com um clique. No app, a notificação abre direto a conversa do agendamento.\n\nOnde: Agenda → abrir um agendamento → aba Conversa (portal e app).",
+    "scopes": [
+      "portal",
+      "mobile",
+      "api"
+    ],
+    "released_at": "2026-12-30"
+  },
+  {
+    "key": "2026-12-30-agenda-lista-cancelados",
+    "title": "Agendamentos cancelados continuam na lista da Agenda",
+    "description": "Na visualização em lista da Agenda, os agendamentos cancelados (e as faltas) agora continuam aparecendo, com o selo \"Cancelado\" em vermelho. Assim você consegue abrir e consultar as informações do cliente, do serviço e o motivo do cancelamento sempre que precisar.\n\nA visão em grade continua mostrando só os horários ativos, para não ocupar a agenda.\n\nOnde: Agenda → visualização em lista (portal e app).",
+    "scopes": [
+      "portal",
+      "mobile"
+    ],
+    "released_at": "2026-12-30"
+  },
+  {
+    "key": "2026-12-30-telefone-para-alertas",
+    "title": "Telefone para alertas em Minha Conta",
+    "description": "Agora você pode cadastrar um telefone próprio para receber alertas e notificações da conta. Ele é separado do telefone da empresa (pode ser o mesmo número, se preferir) e é opcional.\n\nOnde: Minha Conta → Contato → Editar → Telefone para alertas.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-30"
+  },
+  {
+    "key": "2026-12-30-clientes-no-mapa",
+    "title": "Veja seus clientes no mapa",
+    "description": "A tela de Clientes ganhou a visualização em mapa: toque em \"Mapa\" e veja um ponto para cada cliente com endereço cadastrado, com a sua loja como referência. A cor do ponto mostra se o cliente pediu nos últimos 30 dias, está há mais tempo sem pedir ou ainda não fez pedidos. Ao clicar num ponto aparecem os detalhes do cliente (telefone, endereço, pedidos e valor gasto), com atalho para a ficha completa. A busca e os filtros da lista também valem no mapa.\n\nOnde: Clientes → botão Mapa (portal) ou ícone de mapa no topo (app).",
+    "scopes": [
+      "portal",
+      "mobile",
+      "api"
+    ],
+    "released_at": "2026-12-30"
+  },
+  {
+    "key": "2026-12-30-configuracoes-na-agenda",
+    "title": "Ajuste notificações e pedidos pela Agenda",
+    "description": "As configurações de aceite automático, impressão e notificações por etapa também estão na Agenda. As notificações exibem somente as etapas dos agendamentos quando abertas por ali; em Pedidos, ficam as etapas dos pedidos. Assinaturas com problema agora aparece apenas na Agenda.\n\nOnde: Agenda → Mais ações.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-30"
+  },
+  {
+    "key": "2026-12-30-variaveis-nas-mensagens",
+    "title": "Variáveis nas mensagens de campanhas e releases",
+    "description": "Agora você pode personalizar as mensagens com variáveis como {cliente}, {primeiro_nome}, {loja} e {link}, do mesmo jeito que já funcionava nas notificações por etapa. Na hora do envio, cada variável é trocada pela informação real de cada cliente.\n\nAbaixo do texto aparece um sumário com todas as variáveis disponíveis e o que cada uma significa: toque para inserir. As variáveis usadas ficam destacadas no próprio texto e marcadas como \"em uso\" no sumário.\n\nOnde: Marketing → Campanhas, Notificações por etapa (Pedidos e Agenda), Lembrete de agendamento e, para o admin, Minha Conta → Configurações → Releases. No app: Campanhas e Lembrete de agendamento.",
+    "scopes": [
+      "portal",
+      "mobile",
+      "api"
+    ],
+    "released_at": "2026-12-30"
   }
 ]

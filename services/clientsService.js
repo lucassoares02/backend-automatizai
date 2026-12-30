@@ -14,18 +14,22 @@ const _saveBirthDate = async (id, raw) => {
   await pool.query("UPDATE clients SET birth_date = $2 WHERE id = $1", [id, value]);
 };
 
-const findAllWithStats = async (companyId, search = "", filter = "all") => {
-  const searchParam = search.trim() ? `%${search.trim()}%` : "";
-
+// Filtros da lista de clientes (mesmas regras na lista e no mapa).
+const _listFilter = (filter) => {
   let filterWhere = "";
   let orderBy = "COALESCE(os.total_orders, 0) DESC, c.name ASC";
-
   switch (filter) {
     case "recurring":  filterWhere = "AND COALESCE(os.total_orders, 0) > 1"; break;
     case "new":        filterWhere = "AND c.created_at >= NOW() - INTERVAL '30 days'"; break;
     case "inactive":   filterWhere = "AND (os.last_order_at IS NULL OR os.last_order_at < NOW() - INTERVAL '60 days')"; break;
     case "high_value": filterWhere = "AND COALESCE(os.total_orders, 0) > 0"; orderBy = "COALESCE(os.total_spent, 0) DESC"; break;
   }
+  return { filterWhere, orderBy };
+};
+
+const findAllWithStats = async (companyId, search = "", filter = "all") => {
+  const searchParam = search.trim() ? `%${search.trim()}%` : "";
+  const { filterWhere, orderBy } = _listFilter(filter);
 
   const query = `
     WITH order_stats AS (
@@ -61,6 +65,108 @@ const findAllWithStats = async (companyId, search = "", filter = "all") => {
   `;
   const result = await pool.query(query, [companyId, searchParam]);
   return result.rows.map(withBirthDate);
+};
+
+// Coordenada válida (finita, dentro do globo) ou null.
+const _coord = (v, limit) => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) && Math.abs(n) <= limit ? n : null;
+};
+
+const MAP_POINTS_LIMIT = 2000;
+
+/**
+ * Pontos do mapa de clientes: só quem tem endereço com coordenadas (o padrão;
+ * sem ele, o mais recente). Respeita busca e filtro da lista. Também devolve a
+ * localização da loja para servir de referência no mapa.
+ * Retorna { store, clients[] }.
+ */
+const findMapPoints = async (companyId, search = "", filter = "all", db = pool) => {
+  const searchParam = search.trim() ? `%${search.trim()}%` : "";
+  const { filterWhere, orderBy } = _listFilter(filter);
+
+  const result = await db.query(`
+    WITH order_stats AS (
+      SELECT
+        o.client_id,
+        COUNT(o.id)::int                                                                 AS total_orders,
+        COALESCE(SUM(CASE WHEN o.status NOT IN (6,7) THEN o.total ELSE 0 END),0)::float  AS total_spent,
+        MAX(o.created_at)                                                                AS last_order_at
+      FROM orders o
+      WHERE o.company_id = $1
+      GROUP BY o.client_id
+    )
+    SELECT
+      c.id, c.name, c.phone,
+      COALESCE(os.total_orders, 0)::int  AS total_orders,
+      COALESCE(os.total_spent, 0)::float AS total_spent,
+      os.last_order_at,
+      ua.latitude, ua.longitude, ua.street, ua.number, ua.complement,
+      ua.neighborhood, ua.city, ua.state
+    FROM clients c
+    LEFT JOIN order_stats os ON os.client_id = c.id
+    JOIN LATERAL (
+      SELECT a.latitude::float AS latitude, a.longitude::float AS longitude,
+             a.street, a.number, a.complement, a.neighborhood, a.city, a.state
+        FROM user_addresses a
+       WHERE a.user_id = c.user_id
+         AND a.deleted_at IS NULL
+         AND a.latitude IS NOT NULL AND a.longitude IS NOT NULL
+       ORDER BY a.is_default DESC NULLS LAST, a.created_at DESC NULLS LAST, a.id DESC
+       LIMIT 1
+    ) ua ON TRUE
+    WHERE c.company_id = $1
+      AND c.user_id IS NOT NULL
+      AND ($2 = '' OR c.name ILIKE $2 OR c.phone ILIKE $2)
+      ${filterWhere}
+    ORDER BY ${orderBy}
+    LIMIT ${MAP_POINTS_LIMIT}
+  `, [companyId, searchParam]);
+
+  const clients = [];
+  for (const r of result.rows) {
+    const latitude = _coord(r.latitude, 90);
+    const longitude = _coord(r.longitude, 180);
+    if (latitude === null || longitude === null || (latitude === 0 && longitude === 0)) continue;
+    clients.push({
+      id: r.id,
+      name: r.name,
+      phone: r.phone,
+      total_orders: Number(r.total_orders) || 0,
+      total_spent: Number(r.total_spent) || 0,
+      last_order_at: r.last_order_at,
+      latitude,
+      longitude,
+      address: {
+        street: r.street || null,
+        number: r.number || null,
+        complement: r.complement || null,
+        neighborhood: r.neighborhood || null,
+        city: r.city || null,
+        state: r.state || null,
+      },
+    });
+  }
+
+  const storeRes = await db.query(`
+    SELECT c.name, a.latitude::float AS latitude, a.longitude::float AS longitude
+      FROM companies c
+      LEFT JOIN LATERAL (
+        SELECT latitude, longitude FROM company_addresses
+         WHERE company_id = c.id AND latitude IS NOT NULL AND longitude IS NOT NULL
+         ORDER BY is_main DESC NULLS LAST, id DESC LIMIT 1
+      ) a ON TRUE
+     WHERE c.id = $1
+  `, [companyId]);
+  const s = storeRes.rows[0];
+  const sLat = _coord(s?.latitude, 90);
+  const sLng = _coord(s?.longitude, 180);
+  const store = sLat !== null && sLng !== null && !(sLat === 0 && sLng === 0)
+    ? { name: s.name || null, latitude: sLat, longitude: sLng }
+    : null;
+
+  return { store, clients };
 };
 
 const getSummary = async (companyId) => {
@@ -314,4 +420,4 @@ const bioProfile = async (clientId) => {
   }
 };
 
-module.exports = { findAllWithStats, getSummary, getDetails, find, create, update, remove, bioProfile };
+module.exports = { findAllWithStats, findMapPoints, getSummary, getDetails, find, create, update, remove, bioProfile };

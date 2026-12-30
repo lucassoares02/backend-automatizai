@@ -47,6 +47,29 @@ const _periodParams = (range) => (range.from ? [range.from, range.to] : []);
 
 const _num = (v) => Number(v) || 0;
 
+// Coordenada válida (finita, dentro do globo e diferente de 0,0) ou null.
+const _coord = (v, limit) => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) && Math.abs(n) <= limit ? n : null;
+};
+
+// Localização do endereço principal da loja (null quando sem coordenadas).
+const _location = (r) => {
+  const latitude = _coord(r.latitude, 90);
+  const longitude = _coord(r.longitude, 180);
+  if (latitude === null || longitude === null || (latitude === 0 && longitude === 0)) return null;
+  return {
+    latitude,
+    longitude,
+    street: r.street || null,
+    number: r.number || null,
+    neighborhood: r.neighborhood || null,
+    city: r.city || null,
+    state: r.state || null,
+  };
+};
+
 /**
  * Lista todas as empresas com os números do período.
  * Retorna { range, totals, companies[] } (ordenado por faturamento desc).
@@ -89,11 +112,24 @@ const listCompanies = async ({ from, to } = {}, db = pool) => {
             COALESCE(p.cancelled, 0)          AS cancelled,
             COALESCE(p.awaiting_payment, 0)   AS awaiting_payment,
             COALESCE(p.total_all, 0)          AS total_all,
-            l.first_order_at, l.last_order_at
+            l.first_order_at, l.last_order_at,
+            ca.latitude, ca.longitude, ca.street, ca.number,
+            ca.neighborhood, ca.city, ca.state
        FROM companies c
        LEFT JOIN period p   ON p.company_id = c.id
        LEFT JOIN lifetime l ON l.company_id = c.id
        LEFT JOIN users u    ON u.company_id = c.id
+       -- Endereço principal (para o mapa de empresas): o marcado como
+       -- principal; sem ele, o mais recente com coordenadas.
+       LEFT JOIN LATERAL (
+         SELECT a.latitude::float AS latitude, a.longitude::float AS longitude,
+                a.street, a.number, a.neighborhood, a.city, a.state
+           FROM company_addresses a
+          WHERE a.company_id = c.id
+          ORDER BY (a.latitude IS NOT NULL AND a.longitude IS NOT NULL) DESC,
+                   a.is_main DESC NULLS LAST, a.id DESC
+          LIMIT 1
+       ) ca ON TRUE
       ORDER BY COALESCE(p.revenue, 0) DESC, COALESCE(p.orders, 0) DESC,
                c.name ASC NULLS LAST, c.id ASC`,
     _periodParams(range),
@@ -120,6 +156,7 @@ const listCompanies = async ({ from, to } = {}, db = pool) => {
       total_all: _num(r.total_all),
       first_order_at: r.first_order_at,
       last_order_at: r.last_order_at,
+      location: _location(r),
     };
   });
 
@@ -383,4 +420,4 @@ const getCompanyDetail = async (companyId, { from, to } = {}, db = pool) => {
   };
 };
 
-module.exports = { listCompanies, getCompanyDetail, normalizeRange, isValidDate };
+module.exports = { listCompanies, getCompanyDetail, normalizeRange, isValidDate, _location };

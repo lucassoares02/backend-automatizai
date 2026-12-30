@@ -1,4 +1,5 @@
 const fs = require("fs");
+const msgVars = require("../helpers/messageVariables");
 const path = require("path");
 const pool = require("../db");
 const { mimeFromUrl } = require("../helpers/imageMime");
@@ -29,11 +30,13 @@ const _webhookAuthHeader = () => {
 const buildCustomerNoticePayload = (release) => {
   const imageUrls = _imageList(release);
   const first = imageUrls[0] ?? null;
+  // Variáveis {titulo}, {data} e {link} são preenchidas antes de enviar.
+  const vars = msgVars.releaseVars(release);
   return {
     release: {
       id: release.id,
-      title: release.title,
-      description: release.description,
+      title: msgVars.renderMessage(release.title, vars),
+      description: msgVars.renderMessage(release.description, vars),
       image_url: first,
       image_mimetype: first ? mimeFromUrl(first) : null,
       images: imageUrls.map((url) => ({ url, mimetype: mimeFromUrl(url) })),
