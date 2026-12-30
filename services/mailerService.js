@@ -95,7 +95,7 @@ const verifyMailer = async () => {
     }
 };
 
-const sendEmailSmtp = async (from, to, subject, text, html) => {
+const sendEmailSmtp = async (from, to, subject, text, html, attachments = []) => {
     // Aceita tanto um remetente completo legado (`"Nome" <${MAIL_FROM}>`)
     // quanto só o nome; normaliza para não duplicar o "Nome <email>".
     const nameMatch = String(from || '').match(/^\s*"?([^"<]*?)"?\s*</);
@@ -104,7 +104,7 @@ const sendEmailSmtp = async (from, to, subject, text, html) => {
     console.log(`${LOG} enviando "${subject}" para ${maskEmail(to)} via ${process.env.MAIL_HOST || '(sem host)'} (from=${sender})`);
 
     try {
-        const info = await getTransporter().sendMail({ from: sender, to, subject, text, html });
+        const info = await getTransporter().sendMail({ from: sender, to, subject, text, html, attachments });
         const rejected = info.rejected || [];
         console.log(`${LOG} ✅ enviado em ${Date.now() - startedAt}ms para ${maskEmail(to)}: ` +
             `messageId=${info.messageId} accepted=${(info.accepted || []).length} rejected=${rejected.length} ` +

@@ -11,6 +11,7 @@ const { hashPassword } = require("../helpers/hash");
 const { sendEmailSmtp } = require("./mailerService");
 
 const TEMPLATE_PATH = path.join(__dirname, "..", "templates", "access_email.html");
+const LOGO_PATH = path.join(__dirname, "..", "templates", "assets", "arbian-logo.png");
 
 const KINDS = {
   forgot: { subject: "Recuperação de Senha", text: "E-mail de recuperação de senha." },
@@ -38,7 +39,10 @@ const escapeHtml = (value) =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
 
-const portalUrl = () => (process.env.PORTAL_APP_URL || process.env.ORIGIN || "").replace(/\/$/, "");
+const portalUrl = () =>
+  (process.env.PORTAL_APP_URL || process.env.ORIGIN || "")
+    .replace(/\/$/, "")
+    .replace(/^((?:https?:)?\/\/)portal(?=\.arbian\.com\.br(?:\/|$))/i, "$1dash");
 
 let cachedTemplate = null;
 const loadTemplate = () => {
@@ -89,7 +93,9 @@ const resetAndSend = async (user, kind, deps = {}) => {
   // mandaria por e-mail uma senha que não vale.
   await updatePassword(user.id, await hash(password));
   const html = renderEmail({ template, name: user.name, email: user.email, password, link: portalUrl() });
-  return send("Portal Associados", user.email, subject, text, html);
+  return send("Acesso Arbian", user.email, subject, text, html, [
+    { filename: "arbian-logo.png", path: LOGO_PATH, cid: "arbian-logo" },
+  ]);
 };
 
 /**
