@@ -970,5 +970,14 @@
       "mobile"
     ],
     "released_at": "2026-12-31"
+  },
+  {
+    "key": "2026-12-31-agenda-abas-pedidos-produtos",
+    "title": "Agenda mais organizada, com aba de pedidos de produtos",
+    "description": "A Agenda dos negócios de serviços ganhou duas abas no topo: Agendamentos e Pedidos de produtos. Os pedidos feitos só com produtos saíram da faixa acima da grade e agora têm sua própria lista por dia, com filtro Em aberto, Finalizados e Todos, um aviso de quantos aguardam aceite e um botão no cartão para aceitar ou avançar a etapa sem abrir o pedido. Os cartões ficaram mais compactos e, na visão do dia, os agendamentos mostram cliente, profissional e situação aproveitando toda a largura.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-31"
   }
 ]
