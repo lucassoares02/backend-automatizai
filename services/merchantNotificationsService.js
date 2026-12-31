@@ -8,6 +8,8 @@ const TYPES = Object.freeze({
   CANCELED: "subscription_canceled",
   ENDED: "subscription_ended",
   APPOINTMENTS_CANCELED: "subscription_appointments_canceled",
+  // Cliente remarcou o agendamento pelo detalhe do pedido (DB_CHANGES_NEEDED.md).
+  APPOINTMENT_RESCHEDULED: "appointment_rescheduled",
 });
 
 const notify = async ({ companyId, type, title, message, subscriptionId, orderId, eventKey }) => {
@@ -23,7 +25,7 @@ const notify = async ({ companyId, type, title, message, subscriptionId, orderId
     );
     return true;
   } catch (error) {
-    console.error("notificações de assinatura: falha ao registrar", { event_key: eventKey, message: error.message });
+    console.error("notificações da loja: falha ao registrar", { event_key: eventKey, message: error.message });
     return false;
   }
 };
@@ -31,8 +33,16 @@ const notify = async ({ companyId, type, title, message, subscriptionId, orderId
 const listForCompany = async (companyId, { unreadOnly = false, limit = 50 } = {}) => {
   if (!(await tableExists("merchant_notifications"))) return { notifications: [], unread_count: 0 };
   const boundedLimit = Math.max(1, Math.min(Number(limit) || 50, 100));
+  // Horário ATUAL do agendamento do pedido: o Portal abre o detalhe na Agenda
+  // (aviso de remarcação) mesmo que o dia esteja fora do período exibido.
+  const startsAtColumn = (await tableExists("appointments"))
+    ? `,
+            (SELECT a.starts_at FROM appointments a
+              WHERE a.order_id = merchant_notifications.order_id
+              ORDER BY a.id DESC LIMIT 1) AS appointment_starts_at`
+    : "";
   const result = await pool.query(
-    `SELECT id, type, title, message, subscription_id, order_id, read_at, created_at
+    `SELECT id, type, title, message, subscription_id, order_id, read_at, created_at${startsAtColumn}
        FROM merchant_notifications
       WHERE company_id = $1 AND ($2::boolean = false OR read_at IS NULL)
       ORDER BY created_at DESC, id DESC LIMIT $3`,

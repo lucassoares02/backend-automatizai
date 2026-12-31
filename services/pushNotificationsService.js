@@ -4,6 +4,8 @@
 //   - novo pedido (entrou em "Aguardando"/"Confirmado")  → type new_order
 //     (lojas de serviços: novo agendamento                → type new_appointment)
 //   - mensagem do cliente no chat do pedido              → type order_message
+//   - cliente remarcou o agendamento                     → type appointment_rescheduled
+//     (appointmentRescheduleAlertService, id appointment_rescheduled:<id>:<n>)
 //
 // Dois caminhos levam ao envio, sempre idempotentes por `event_key`
 // (tabela push_notification_events, ON CONFLICT DO NOTHING):
@@ -25,10 +27,24 @@ const NEW_ORDER_STATUSES = [1, 2];
 const MESSAGE_PREVIEW_MAX = 180;
 const TIMEZONE = "America/Sao_Paulo";
 
+// Canais Android (criados pelo app em local_notifications_gateway.dart). O
+// Android não muda o som de um canal existente: os canais com som próprio
+// ganharam o sufixo _v2 (os antigos são apagados pelo app).
 const CHANNELS = {
-  new_order: "arb_new_orders",
-  new_appointment: "arb_new_appointments",
-  order_message: "arb_order_messages",
+  new_order: "arb_new_orders_v2",
+  new_appointment: "arb_new_appointments_v2",
+  order_message: "arb_order_messages_v2",
+  appointment_rescheduled: "arb_appointment_changes_v2",
+};
+
+// Som próprio por tipo (mobile/android/app/src/main/res/raw e
+// mobile/ios/Runner/Sounds). Mensagem do cliente ≠ pedido; o resto usa o
+// som padrão.
+const SOUNDS = {
+  new_order: "arb_new_order",
+  new_appointment: "arb_new_order",
+  appointment_rescheduled: "arb_new_order",
+  order_message: "arb_new_message",
 };
 
 const _ready = async () =>
@@ -101,6 +117,7 @@ const _claim = async (eventKey, companyId) => {
 /** Monta a mensagem da API v1 do FCM (sem o token). */
 const buildFcmMessage = ({ type, key, title, body, companyId, orderId, appointmentId, route }) => {
   const channelId = CHANNELS[type] || "arb_general";
+  const sound = SOUNDS[type];
   const data = {
     type,
     id: key,
@@ -120,7 +137,8 @@ const buildFcmMessage = ({ type, key, title, body, companyId, orderId, appointme
         channel_id: channelId,
         icon: "ic_stat_arbian",
         color: "#F4511E",
-        sound: "default",
+        // Android < 8 usa este campo; do 8 em diante vale o som do canal.
+        sound: sound || "default",
         // Mesmo `tag` = um reenvio substitui o aviso em vez de duplicar.
         tag: key,
       },
@@ -129,7 +147,7 @@ const buildFcmMessage = ({ type, key, title, body, companyId, orderId, appointme
       headers: { "apns-priority": "10" },
       payload: {
         aps: {
-          sound: "default",
+          sound: sound ? `${sound}.wav` : "default",
           "thread-id": channelId,
           "interruption-level": "time-sensitive",
         },
@@ -249,6 +267,34 @@ const notifyNewOrder = async (orderId) => {
     return await _pushOrder(row);
   } catch (err) {
     console.error(`[push] Novo pedido ${orderId}: ${err.message}`);
+    return false;
+  }
+};
+
+/**
+ * Cliente remarcou o agendamento. Texto montado por
+ * appointmentRescheduleAlertService; `key` identifica a remarcação. Best-effort.
+ */
+const notifyAppointmentRescheduled = async ({ key, companyId, orderId, appointmentId, title, body }) => {
+  try {
+    if (!key || !companyId || !(await _ready())) return false;
+    if (!(await _claim(key, companyId))) return false;
+    await _sendToCompany(
+      companyId,
+      buildFcmMessage({
+        type: "appointment_rescheduled",
+        key,
+        title,
+        body,
+        companyId,
+        orderId,
+        appointmentId,
+        route: appointmentId ? `/agenda/${appointmentId}` : "/agenda",
+      }),
+    );
+    return true;
+  } catch (err) {
+    console.error(`[push] Remarcação ${key}: ${err.message}`);
     return false;
   }
 };
@@ -401,6 +447,7 @@ module.exports = {
   unregisterToken,
   notifyNewOrder,
   notifyOrderMessage,
+  notifyAppointmentRescheduled,
   sweep,
   start,
   buildFcmMessage,

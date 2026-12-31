@@ -80,7 +80,9 @@ test("novo pedido: envia uma vez para cada aparelho, com o contrato do app", asy
   assert.equal(message.data.route, "/orders/321");
   assert.equal(message.notification.title, "Novo pedido #321");
   assert.match(message.notification.body, /^Ana · R\$\s?57,90 · Entrega$/);
-  assert.equal(message.android.notification.channel_id, "arb_new_orders");
+  assert.equal(message.android.notification.channel_id, "arb_new_orders_v2");
+  assert.equal(message.android.notification.sound, "arb_new_order");
+  assert.equal(message.apns.payload.aps.sound, "arb_new_order.wav");
   assert.equal(message.android.notification.tag, "order:321");
   for (const value of Object.values(message.data)) assert.equal(typeof value, "string");
 });
@@ -145,7 +147,9 @@ test("mensagem do cliente: aviso com prévia do texto e abre o pedido", async ()
   assert.equal(sent[0].data.route, "/orders/321?tab=messages");
   assert.equal(sent[0].notification.title, "Mensagem no pedido A12");
   assert.equal(sent[0].notification.body, "Ana: Pode tirar a cebola?");
-  assert.equal(sent[0].android.notification.channel_id, "arb_order_messages");
+  assert.equal(sent[0].android.notification.channel_id, "arb_order_messages_v2");
+  assert.equal(sent[0].android.notification.sound, "arb_new_message");
+  assert.equal(sent[0].apns.payload.aps.sound, "arb_new_message.wav");
 });
 
 test("varredura: 1ª rodada só marca a linha de base; depois avisa o que é novo", async () => {

@@ -1252,9 +1252,10 @@ const rescheduleByCustomer = async ({ orderRef, phone, startsAt: rawStartsAt, pr
 
   const client = await pool.connect();
   let releasedOrders = [];
+  let current;
   try {
     await client.query("BEGIN");
-    const current = (
+    current = (
       await client.query(`SELECT * FROM appointments WHERE order_id = $1 ORDER BY id DESC LIMIT 1 FOR UPDATE`, [order.id])
     ).rows[0];
     if (!current) throw _error(404, "Este pedido não tem agendamento.");
@@ -1313,6 +1314,11 @@ const rescheduleByCustomer = async ({ orderRef, phone, startsAt: rawStartsAt, pr
     client.release();
   }
   _cancelReleasedOrders(releasedOrders);
+  // Avisa a loja (sino do Portal, Avisos e push do app). Fire-and-forget.
+  require("./appointmentRescheduleAlertService").notifyCustomerReschedule({
+    appointmentId: current.id,
+    previous: { starts_at: current.starts_at, professional_id: current.professional_id },
+  });
   return getForOrder(order.id, order.status);
 };
 

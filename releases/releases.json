@@ -872,5 +872,45 @@
       "portal"
     ],
     "released_at": "2026-12-30"
+  },
+  {
+    "key": "2026-12-31-aviso-remarcacao-cliente",
+    "title": "Aviso quando o cliente remarca o agendamento",
+    "description": "Quando o cliente remarca o horário pelo link do pedido, a loja é avisada na hora: o sino do Portal toca e mostra o aviso com o horário antigo e o novo (e o profissional, se mudou), e o app envia uma notificação. Tocar no aviso abre o agendamento na Agenda.",
+    "scopes": [
+      "api",
+      "portal",
+      "mobile"
+    ],
+    "released_at": "2026-12-31"
+  },
+  {
+    "key": "2026-12-31-som-mensagem-cliente",
+    "title": "Som próprio para mensagens dos clientes",
+    "description": "No Portal, a chegada de uma nova mensagem do cliente agora toca um som diferente do aviso de novo pedido: dois toques curtos e suaves. Assim dá para saber, só pelo som, se chegou um pedido ou uma mensagem.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-31"
+  },
+  {
+    "key": "2026-12-31-chat-pedido-fotos",
+    "title": "Converse com a loja e envie fotos pelo pedido",
+    "description": "Tire dúvidas sobre seu pedido em uma conversa identificada com a loja e o código do pedido.\n\nAgora você também pode anexar fotos pelo chat.",
+    "scopes": [
+      "api",
+      "portal"
+    ],
+    "released_at": "2026-12-31"
+  },
+  {
+    "key": "2026-12-31-som-mensagem-cliente-app",
+    "title": "Som próprio para mensagens dos clientes no app",
+    "description": "No app, a notificação de nova mensagem do cliente agora tem um som diferente do aviso de novo pedido: dois toques curtos e suaves, iguais aos do Portal. Pedidos, agendamentos e remarcações têm o seu próprio som. Funciona com o app aberto ou fechado.",
+    "scopes": [
+      "mobile",
+      "api"
+    ],
+    "released_at": "2026-12-31"
   }
 ]
