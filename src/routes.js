@@ -508,7 +508,7 @@ router.delete("/public/addresses/:id", publicLimiter, identity.deleteAddress);
 // order messages (public — phone-verified)
 router.get("/public/orders/:orderId/messages", publicLimiter, orderMessages.publicList);
 router.post("/public/orders/:orderId/messages", publicLimiter, orderMessages.publicSend);
-router.post("/public/orders/:orderId/messages/photo", publicLimiter, orderMessages.upload.single("image"), orderMessages.publicUploadPhoto);
+router.post("/public/orders/:orderId/messages/photo", publicLimiter, orderMessages.upload, orderMessages.publicUploadPhoto);
 
 // product options / additionals
 router.post("/product-options/upload-item-image", authMiddleware, productOptions.upload.single("image"), productOptions.uploadImage);
