@@ -299,11 +299,19 @@ const notifyAppointmentRescheduled = async ({ key, companyId, orderId, appointme
   }
 };
 
+/** Foto do chat (`[[photo]]url\nlegenda`) vira "📷 Foto" + legenda, sem o link. */
+const _messagePreview = (message) => {
+  const text = String(message || "");
+  if (!text.startsWith("[[photo]]")) return text;
+  const caption = text.slice(9).split("\n").slice(1).join(" ").trim();
+  return caption ? `📷 Foto · ${caption}` : "📷 Foto";
+};
+
 /** Título/corpo/rota do aviso de mensagem do cliente (exportado p/ testes). */
 const describeMessage = (row) => {
   const label = row.tag ? String(row.tag) : `#${row.order_id}`;
   const sender = _truncate(row.sender_name, 40) || "Cliente";
-  const body = `${sender}: ${_truncate(row.message, MESSAGE_PREVIEW_MAX)}`;
+  const body = `${sender}: ${_truncate(_messagePreview(row.message), MESSAGE_PREVIEW_MAX)}`;
   // Agendamento: a conversa fica no detalhe do agendamento (aba Conversa).
   if (row.appointment_id) {
     return {

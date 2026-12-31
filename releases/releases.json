@@ -912,5 +912,43 @@
       "api"
     ],
     "released_at": "2026-12-31"
+  },
+  {
+    "key": "2026-12-31-aviso-foto-chat",
+    "title": "Aviso de foto no chat sem o link",
+    "description": "Quando o cliente envia uma foto no chat do pedido ou do agendamento, o aviso no Portal e a notificação do app mostram apenas “📷 Foto” (com a legenda, se houver), em vez do link da imagem.",
+    "scopes": [
+      "portal",
+      "api"
+    ],
+    "released_at": "2026-12-31"
+  },
+  {
+    "key": "2026-12-31-foto-na-conversa",
+    "title": "Fotos do cliente aparecem na conversa",
+    "description": "As fotos que o cliente envia na conversa do pedido ou do agendamento agora aparecem como imagem (com a legenda, se houver) no app e na Agenda do Portal, em vez do link. No app, toque na foto para ampliar.",
+    "scopes": [
+      "mobile",
+      "portal"
+    ],
+    "released_at": "2026-12-31"
+  },
+  {
+    "key": "2026-12-31-contador-mensagens-laranja",
+    "title": "Novo contador de mensagens não lidas",
+    "description": "O número de mensagens não lidas na conversa do pedido e do agendamento, no sino do topo e no menu lateral agora aparece num selo laranja padrão do Portal, com o número centralizado e mais legível.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-31"
+  },
+  {
+    "key": "2026-12-31-whatsapp-no-chat-do-pedido",
+    "title": "Atalho para o WhatsApp na conversa do pedido",
+    "description": "Na conversa do pedido ou do agendamento, o cliente agora vê no topo um cartão verde para falar com a loja direto pelo WhatsApp, com o número do pedido já na mensagem. O cartão só aparece quando a loja tem telefone cadastrado.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-31"
   }
 ]
