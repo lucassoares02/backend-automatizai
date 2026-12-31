@@ -10,6 +10,8 @@ const TYPES = Object.freeze({
   APPOINTMENTS_CANCELED: "subscription_appointments_canceled",
   // Cliente remarcou o agendamento pelo detalhe do pedido (DB_CHANGES_NEEDED.md).
   APPOINTMENT_RESCHEDULED: "appointment_rescheduled",
+  // Cliente cancelou o pedido/agendamento pelo detalhe do pedido (DB_CHANGES_NEEDED.md).
+  ORDER_CANCELED_BY_CUSTOMER: "order_canceled_by_customer",
 });
 
 const notify = async ({ companyId, type, title, message, subscriptionId, orderId, eventKey }) => {

@@ -2039,6 +2039,14 @@ const cancelPublicOrder = async ({ id, phone, reason }) => {
   // Marca como cancelado (status 6) com o motivo; dispara webhook + histórico.
   await ordersService.updateStatus(order.id, 6, reason || null);
 
+  // Avisa a loja (central de avisos + push). Fire-and-forget: nunca lança.
+  require("./orderCustomerCancelAlertService").notifyCustomerCancel({
+    orderId: order.id,
+    reason,
+    refunded,
+    refundPending,
+  });
+
   return { ok: true, refunded, refundPending, paidOnline };
 };
 

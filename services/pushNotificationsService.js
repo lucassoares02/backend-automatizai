@@ -6,6 +6,8 @@
 //   - mensagem do cliente no chat do pedido              → type order_message
 //   - cliente remarcou o agendamento                     → type appointment_rescheduled
 //     (appointmentRescheduleAlertService, id appointment_rescheduled:<id>:<n>)
+//   - cliente cancelou o pedido/agendamento              → type order_canceled
+//     (orderCustomerCancelAlertService, id order_canceled_by_customer:<pedido>)
 //
 // Dois caminhos levam ao envio, sempre idempotentes por `event_key`
 // (tabela push_notification_events, ON CONFLICT DO NOTHING):
@@ -35,6 +37,7 @@ const CHANNELS = {
   new_appointment: "arb_new_appointments_v2",
   order_message: "arb_order_messages_v2",
   appointment_rescheduled: "arb_appointment_changes_v2",
+  order_canceled: "arb_order_cancellations",
 };
 
 // Som próprio por tipo (mobile/android/app/src/main/res/raw e
@@ -44,6 +47,7 @@ const SOUNDS = {
   new_order: "arb_new_order",
   new_appointment: "arb_new_order",
   appointment_rescheduled: "arb_new_order",
+  order_canceled: "arb_new_order",
   order_message: "arb_new_message",
 };
 
@@ -360,6 +364,34 @@ const _MESSAGE_SELECT = `
     LEFT JOIN menu_items mi ON mi.id = a.menu_item_id`;
 
 /** Mensagem que o cliente mandou no chat do pedido. Best-effort. */
+/**
+ * Cliente cancelou o pedido (ou o agendamento) pelo detalhe do pedido. Texto
+ * montado por orderCustomerCancelAlertService. Best-effort.
+ */
+const notifyOrderCanceledByCustomer = async ({ key, companyId, orderId, appointmentId, title, body }) => {
+  try {
+    if (!key || !companyId || !(await _ready())) return false;
+    if (!(await _claim(key, companyId))) return false;
+    await _sendToCompany(
+      companyId,
+      buildFcmMessage({
+        type: "order_canceled",
+        key,
+        title,
+        body,
+        companyId,
+        orderId,
+        appointmentId,
+        route: appointmentId ? `/agenda/${appointmentId}` : orderId ? `/orders/${orderId}` : null,
+      }),
+    );
+    return true;
+  } catch (err) {
+    console.error(`[push] Cancelamento ${key}: ${err.message}`);
+    return false;
+  }
+};
+
 const notifyOrderMessage = async (messageId) => {
   try {
     if (!(await _ready())) return false;
@@ -456,6 +488,7 @@ module.exports = {
   notifyNewOrder,
   notifyOrderMessage,
   notifyAppointmentRescheduled,
+  notifyOrderCanceledByCustomer,
   sweep,
   start,
   buildFcmMessage,

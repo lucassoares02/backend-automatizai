@@ -950,5 +950,25 @@
       "portal"
     ],
     "released_at": "2026-12-31"
+  },
+  {
+    "key": "2026-12-31-conversa-nome-e-hora",
+    "title": "Conversa do pedido mais fácil de ler",
+    "description": "Na conversa do pedido e do agendamento, o nome de quem enviou agora aparece acima da mensagem e a hora logo abaixo. Na aba Conversa do agendamento, os botões de ação do rodapé ficam escondidos para não confundir com o envio da mensagem. Fotos enviadas na conversa (e as fotos do atendimento) agora abrem ampliadas na própria tela, sem abrir outra guia.",
+    "scopes": [
+      "portal"
+    ],
+    "released_at": "2026-12-31"
+  },
+  {
+    "key": "2026-12-31-aviso-cancelamento-pelo-cliente",
+    "title": "Aviso quando o cliente cancela o pedido",
+    "description": "Quando o cliente cancela o pedido (ou o agendamento) pelo acompanhamento do pedido, a loja agora é avisada na hora: o sino do portal toca e mostra um aviso com o motivo do cancelamento e se o pagamento online foi estornado, e o app envia uma notificação no celular. Tocando no aviso, você vai direto para o pedido ou para o agendamento na Agenda.",
+    "scopes": [
+      "api",
+      "portal",
+      "mobile"
+    ],
+    "released_at": "2026-12-31"
   }
 ]

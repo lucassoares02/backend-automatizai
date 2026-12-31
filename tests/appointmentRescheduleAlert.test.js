@@ -53,7 +53,7 @@ test("push de remarcação usa canal próprio e abre o agendamento", () => {
     appointmentId: 88,
     route: "/agenda/88",
   });
-  assert.equal(message.android.notification.channel_id, "arb_appointment_changes");
+  assert.equal(message.android.notification.channel_id, "arb_appointment_changes_v2");
   assert.equal(message.data.type, "appointment_rescheduled");
   assert.equal(message.data.route, "/agenda/88");
   assert.equal(message.data.appointment_id, "88");
